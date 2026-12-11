@@ -95,9 +95,15 @@ Blueprints don't support Workflows yet, so you create the Workflow in the Dashbo
    - Build command: `uv sync --locked --no-dev --no-install-project`
    - Start command: `uv run --no-sync python -m grouplink.main`
 4. Set the Workflow's environment variables from [Configuration](#configuration). Set `DRY_RUN=true` for the first deploy.
-5. Set `WORKFLOW_SLUG` and `RENDER_API_KEY` on the web service and redeploy it.
+5. Set `WORKFLOW_SLUG` and `RENDER_API_KEY` on the web service and redeploy it. For the key's permissions, see [Render API key](#render-api-key).
 6. Create the Notion webhook subscription. See [Notion webhook](#notion-webhook).
 7. Remove `DRY_RUN` from the Workflow and edit a row in Notion. The page returns 503 until the first run writes the snapshot.
+
+### Render API key
+
+The web service uses `RENDER_API_KEY` only to start runs of the Workflow. Create a [scoped API key](https://render.com/docs/api-keys) for the workspace that holds the Workflow, click **Clear all**, and set **Run workflow tasks** to **Run**.
+
+A classic key, made before Render added scoped keys, has every permission of your member role in every workspace you belong to. Replace it with a scoped key.
 
 ### Notion webhook
 
