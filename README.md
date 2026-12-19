@@ -21,6 +21,32 @@ Render's links page. A Render Workflow reads the links from Notion, health-check
 
 There is no schedule. The run logs the live URL and any dead links. If a run fails, the error shows in the run's logs in the Render Dashboard.
 
+## Architecture
+
+```
+ ┌───────────┐                              ┌──────────────────────┐
+ │  Browser  │                              │        Notion        │
+ └─────┬─────┘                              │ links and profiles   │
+       │ GET /<slug>                        │ databases            │
+       │                                    └──┬────────────────▲──┘
+       ▼                     webhook on edit   │                │ read both
+ ┌───────────────────────┐◄────────────────────┘                │ databases
+ │ Web service           │                                      │
+ │ grouplink-webhook-py  │   start one run after   ┌────────────┴─────────────┐
+ │                       ├────────────────────────►│ Workflow                 │
+ │ webhook.py: routes    │   60 s with no edits    │ grouplink.rebuild task   │
+ │ page.py: renders HTML │                         │                          │
+ └──────────┬────────────┘                         │ 1. read Notion           │
+            │                                      │ 2. health-check links    │
+            │ read snapshot                        │ 3. write snapshot        │
+            │                                      └────────────┬─────────────┘
+            ▼                                                   │ write snapshot
+ ┌──────────────────────────────────────────────────────────────▼─────────────┐
+ │ Key Value: grouplink-cache                                                 │
+ │ key grouplink:site (JSON snapshot, no TTL)                                 │
+ └────────────────────────────────────────────────────────────────────────────┘
+```
+
 ## Notion databases
 
 The links database has the following properties:
