@@ -555,6 +555,29 @@ class TestRebuild:
         assert h.site() == newer
         assert "a newer rebuild is already live, so this run published nothing" in caplog.text
 
+    async def test_dates_the_snapshot_from_the_start_of_the_notion_read(
+        self, env: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class Clock:
+            time = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+
+            @classmethod
+            def now(cls, tz: Any = None) -> datetime:
+                return cls.time
+
+        h = harness()
+        notion = h._notion
+
+        def slow_notion(request: httpx.Request) -> httpx.Response:
+            Clock.time += timedelta(minutes=1)
+            return notion(request)
+
+        monkeypatch.setattr("grouplink.rebuild.datetime", Clock)
+        monkeypatch.setattr(h, "_notion", slow_notion)
+        await rebuild.func(h.ctx, {})
+
+        assert h.snapshot().built_at == "2026-12-01T10:00:00Z"
+
     async def test_overwrites_a_site_value_it_cannot_read(self, env: Any) -> None:
         h = harness(site="not json")
         result = await rebuild.func(h.ctx, {})
