@@ -156,7 +156,8 @@ class NotionWebhook:
 
         token = _string_field(body, "verification_token")
         if token:
-            log.info("notion verification_token: %s", token)
+            if not self._secret:
+                log.info("notion verification_token: %s", token)
             return WebhookResponse(200, {"ok": True})
 
         # Before the secret is set, there is no way to know that an event is from
