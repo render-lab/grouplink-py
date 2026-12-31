@@ -351,16 +351,29 @@ def test_serves_the_first_tab_of_the_default_profile(tabbed: App, path: str) -> 
 @pytest.mark.parametrize(
     ("path", "location"),
     [
-        ("/Shifra", "shifra"),
-        ("/shifra/AI-Agents", "ai-agents"),
+        ("/Shifra", "./shifra"),
+        ("/shifra/AI-Agents", "./ai-agents"),
         ("/Shifra/AI-Agents", "../shifra/ai-agents"),
         ("/Shifra/AI-Agents/", "../../shifra/ai-agents/"),
-        ("/links/shifra/AI-Agents", "ai-agents"),
+        ("/links/shifra/AI-Agents", "./ai-agents"),
         ("/links/Shifra/ai-agents?x=1", "../shifra/ai-agents?x=1"),
     ],
 )
 def test_redirects_an_uppercase_path_to_lowercase(tabbed: App, path: str, location: str) -> None:
     response = tabbed.client.get(path, follow_redirects=False)
+    assert (response.status_code, response.headers["location"]) == (301, location)
+
+
+@pytest.mark.parametrize(
+    ("path", "location"),
+    [
+        ("/Http:other.example", "./http:other.example"),
+        ("/links/Http:other.example", "./http:other.example"),
+        ("/shifra/Http:other.example", "./http:other.example"),
+    ],
+)
+def test_a_redirect_stays_on_the_same_site(app: App, path: str, location: str) -> None:
+    response = app.client.get(path, follow_redirects=False)
     assert (response.status_code, response.headers["location"]) == (301, location)
 
 

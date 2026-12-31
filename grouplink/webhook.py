@@ -259,7 +259,8 @@ def _relative_url(path: str, target: str) -> str:
 
     The URL is relative because render.com removes the `/links` prefix before the
     request gets here. A relative URL keeps the prefix that the browser shows. It goes
-    up only to the first segment that changes.
+    up only to the first segment that changes. It always starts with `./` or `../`,
+    so that a first segment with a colon is read as a path, not as a scheme.
     """
     segments = path.split("/")
     target_segments = target.split("/")
@@ -268,7 +269,7 @@ def _relative_url(path: str, target: str) -> str:
         min(len(segments), len(target_segments)),
     )
     first = min(first, len(segments) - 1, len(target_segments) - 1)
-    return "../" * (len(segments) - 1 - first) + "/".join(target_segments[first:])
+    return ("../" * (len(segments) - 1 - first) or "./") + "/".join(target_segments[first:])
 
 
 def _redirect(request: Request, target: str) -> Response:
