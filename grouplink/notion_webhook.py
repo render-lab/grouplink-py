@@ -74,7 +74,8 @@ def _string_field(body: Any, key: str) -> str:
 
 class NotionWebhook:
     """One pending dispatch lives on the instance, so eight edits in one sitting
-    collapse into one run and one health-check pass over every link.
+    collapse into one run and one health-check pass over every link. If the run cannot
+    start, the instance tries again after each wait in `retry_delays`, in seconds.
 
     There is no filter on database ID. Under Notion API version 2025-09-03 an event's
     `data.parent.id` is a data source ID rather than the database ID in
@@ -90,14 +91,17 @@ class NotionWebhook:
         task: str,
         secret: str | None = None,
         debounce_ms: int = DEFAULT_DEBOUNCE_MS,
+        retry_delays: tuple[float, ...] = (5, 30, 120, 600),
     ) -> None:
         self._dispatch = dispatch
         self._task = task
         self._secret = secret
         self._debounce_ms = debounce_ms
+        self._retry_delays = retry_delays
+        #: The task that sleeps through the quiet period or a retry wait.
         self._pending: asyncio.Task[None] | None = None
-        #: The dispatch that left the quiet period and has not returned yet.
-        self._dispatching: asyncio.Task[None] | None = None
+        #: The dispatch call that has not returned yet. It does not include retry waits.
+        self._dispatching: asyncio.Task[bool] | None = None
 
     @property
     def task(self) -> str:
@@ -110,27 +114,39 @@ class NotionWebhook:
         self._pending = asyncio.create_task(self._dispatch_after_quiet())
 
     async def _dispatch_after_quiet(self) -> None:
-        try:
-            await asyncio.sleep(self._debounce_ms / 1000)
-        except asyncio.CancelledError:
-            return
+        for delay in (self._debounce_ms / 1000, *self._retry_delays):
+            try:
+                await asyncio.sleep(delay)
+            except asyncio.CancelledError:
+                return
+            self._pending = None
+            self._dispatching = asyncio.create_task(self._dispatch_now())
+            try:
+                started = await self._dispatching
+            finally:
+                self._dispatching = None
+            # An edit that arrived during the dispatch has its own timer.
+            if started or self._pending is not None:
+                return
+            # Wait in _pending, so a new edit or a shutdown can replace the retry.
+            self._pending = asyncio.current_task()
         self._pending = None
-        self._dispatching = asyncio.current_task()
-        try:
-            await self._dispatch_now()
-        finally:
-            self._dispatching = None
+        log.error("gave up on %s after %d attempts", self._task, 1 + len(self._retry_delays))
 
-    async def _dispatch_now(self) -> None:
+    async def _dispatch_now(self) -> bool:
+        """Return True if the run started."""
         try:
             started = await self._dispatch(self._task, [{}])
             log.info("dispatched %s (%s)", self._task, started.get("runId"))
         except Exception as error:
             log.error("dispatch failed: %s", error)
+            return False
+        return True
 
     async def flush(self) -> None:
         """Start the waiting run now, and wait for a dispatch already in flight.
-        For shutdown, so a deploy inside the quiet period does not drop the edit.
+        For shutdown, so a deploy during the quiet period or a retry wait does not
+        drop the edit. This last attempt has no retry.
         """
         dispatching = self._dispatching
         if dispatching is not None:
@@ -169,6 +185,7 @@ class NotionWebhook:
 
         self._schedule()
         # Not a run ID: the run does not exist yet, and will not for debounce_ms. A
-        # deploy inside that window starts the run at shutdown. A crash drops it, and
-        # Notion's retries do not cover it, because this answer was already a success.
+        # deploy before the run starts makes one attempt at shutdown. A crash or a
+        # failure of every attempt drops the edit. Notion does not send the event
+        # again, because this answer was a success.
         return WebhookResponse(202, {"scheduled": True})
