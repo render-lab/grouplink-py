@@ -104,7 +104,7 @@ def test_answers_any_other_task_with_a_404(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("DISPATCH_TOKEN", "x")
     app = App(snapshot())
     response = app.client.post(
-        "/tasks/render-kv.set", content="[]", headers={"Authorization": "Bearer x"}
+        "/tasks/grouplink.publishSite", content="[]", headers={"Authorization": "Bearer x"}
     )
     assert response.status_code == 404
     assert response.json() == {"error": "not found"}

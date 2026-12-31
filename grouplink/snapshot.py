@@ -1,6 +1,6 @@
 """The published site: every profile's page model in one JSON document.
 
-grouplink.rebuild writes it to Key Value under SITE_KEY, and the web service reads
+grouplink.publishSite writes it to Key Value under SITE_KEY, and the web service reads
 it on each request and renders it with page.py. The two deploy separately, so the
 document carries a schema number, and a reader refuses a schema it does not know.
 """
@@ -26,8 +26,9 @@ SCHEMA = 1
 
 @dataclass(frozen=True)
 class Snapshot:
-    #: sha256 of the pages and the default slug. The build time is not part of it.
+    #: sha256 of the pages and the default slug. builtAt is not part of it.
     hash: str
+    #: When the run started to read Notion.
     built_at: str
     default_slug: str
     #: Slug -> page, in Notion's profile order.
@@ -35,7 +36,9 @@ class Snapshot:
 
 
 def build_snapshot(pages: Mapping[str, PageModel], default_slug: str, built_at: datetime) -> str:
-    """The JSON document for one rebuild. `pages` maps each slug to its page."""
+    """The JSON document for one rebuild. `pages` maps each slug to its page, and
+    `built_at` is when the run started to read Notion.
+    """
     content = {
         "defaultSlug": default_slug,
         "pages": [_page_to_json(slug, page) for slug, page in pages.items()],
