@@ -8,7 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
     "render==1.0.1",
     "render-lab-tasks-core==0.1.1",
-    "render-lab-tasks-notion==0.1.0",
+    "render-lab-tasks-notion==0.2.0",
     "render-lab-tasks-http==0.1.0",
     "render-lab-triggers==0.1.0",
     "starlette==1.7.0",
