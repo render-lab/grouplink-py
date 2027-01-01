@@ -24,8 +24,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from grouplink.icons import ICON_NAMES, ORDINALS, SVG_ICONS, IconName
-from grouplink.jsurl import gmail_compose_url, is_mailto_url, normalize_mailto
-from grouplink.jsurl import parse as parse_url
+from grouplink.urls import gmail_compose_url, is_mailto_url, normalize_mailto, parse_http_url
 
 
 @dataclass(frozen=True)
@@ -135,10 +134,7 @@ def safe_url(value: str) -> str:
     """
     if is_mailto_url(value):
         return normalize_mailto(value)
-    parsed = parse_url(value)
-    if parsed is None or parsed.scheme not in ("http", "https"):
-        return "#"
-    return parsed.href()
+    return parse_http_url(value) or "#"
 
 
 # One mask rule per icon file. The rules are generated into the <style> block,

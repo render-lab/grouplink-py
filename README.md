@@ -64,7 +64,7 @@ The links database has the following properties:
 | ---------- | -------- | ---------------------------------------------------------- |
 | `Title`    | title    | Card text                                                  |
 | `URL`      | url      | Where the card points                                      |
-| `Visible`  | checkbox | Unchecked rows are not shown                               |
+| `Visible`  | checkbox | Unchecked rows are not shown. The column is required.      |
 | `Everyone` | checkbox | Shows the link on every profile's page                     |
 | `Profiles` | relation | The profiles whose pages show the link                     |
 | `Icon`     | select   | A file name from `grouplink/assets/link-icons/`. `one`, `two`, and `three` draw a numbered box. Empty means `arrow`. |
@@ -142,13 +142,13 @@ A classic key, made before Render added scoped keys, has every permission of you
 
 ### Notion webhook
 
+Notion sends a verification token to the web service, which logs it. The token stays in the logs until they expire. A person who has it can start rebuilds but cannot change the page. Limit who can read the logs before you do these steps.
+
 1. On the connection's **Webhooks** tab, create a subscription with the URL `https://<webhook-host>/webhooks/notion`.
 2. Subscribe to `page.created`, `page.deleted`, `page.undeleted`, `page.properties_updated`, `page.content_updated`, `data_source.content_updated`, and `data_source.schema_updated`.
 3. Notion sends a verification token to the web service. Find `notion verification_token: ntn_...` in the web service's logs.
 4. Click **Verify** on the Webhooks tab and paste the token.
 5. Set the same token as `NOTION_WEBHOOK_SECRET` on the web service and redeploy. Until you do this, the web service rejects all Notion events with 401 and starts no rebuilds.
-
-The verification token stays in the web service's logs. If other people can read those logs, delete the subscription, remove `NOTION_WEBHOOK_SECRET`, and do these steps again.
 
 ### Public Notion connection
 
@@ -188,7 +188,7 @@ The Workflow reads the following variables:
 | `SITE_URL`                    | —        | Public URL, shown in the run log            |
 | `SITE_DEFAULT_SLUG`           | —        | Slug of the profile served at `/`           |
 | `DRY_RUN`                     | `false`  | Set to `true` to skip the snapshot write    |
-| `LINKS_LIMIT`                 | `100`    | Notion rows to read per run                 |
+| `LINKS_LIMIT`                 | `1000`   | Most rows to use from each Notion database  |
 | `SLACK_WEBHOOK_URL`           | —        | Slack incoming webhook for alerts. Secret.  |
 
 The web service reads the following variables:

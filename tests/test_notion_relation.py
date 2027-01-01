@@ -1,10 +1,8 @@
-"""The shim is what makes a link row's Profiles relation reach the page model."""
+"""The Notion pack must give the page model the Profiles relation of a link row."""
 
 from __future__ import annotations
 
 import render_lab_tasks_notion.client as notion_client
-
-import grouplink.notion_relation  # noqa: F401  (imported for its side effect)
 
 
 def test_a_relation_property_simplifies_to_its_page_ids() -> None:
@@ -16,7 +14,7 @@ def test_an_empty_relation_simplifies_to_an_empty_list() -> None:
     assert notion_client.simplify_property({"type": "relation", "relation": None}) == []
 
 
-def test_every_other_property_type_is_left_to_the_pack() -> None:
+def test_other_property_types_keep_their_values() -> None:
     assert notion_client.simplify_property({"type": "checkbox", "checkbox": True}) is True
     assert notion_client.simplify_property({"type": "url", "url": "https://a.example"}) == (
         "https://a.example"

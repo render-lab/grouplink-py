@@ -64,7 +64,8 @@ def verify_signature(raw_body: str, header: str | None, secret: str) -> bool:
     if not header:
         return False
     digest = hmac.new(secret.encode("utf-8"), raw_body.encode("utf-8"), hashlib.sha256)
-    return hmac.compare_digest(f"sha256={digest.hexdigest()}", header)
+    expected = f"sha256={digest.hexdigest()}"
+    return hmac.compare_digest(expected.encode("utf-8"), header.encode("utf-8"))
 
 
 def _string_field(body: Any, key: str) -> str:
@@ -186,7 +187,8 @@ class NotionWebhook:
 
         token = _string_field(body, "verification_token")
         if token:
-            log.info("notion verification_token: %s", token)
+            if not self._secret:
+                log.info("notion verification_token: %s", token)
             return WebhookResponse(200, {"ok": True})
 
         # Before the secret is set, there is no way to know that an event is from
