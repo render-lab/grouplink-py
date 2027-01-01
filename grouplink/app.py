@@ -10,10 +10,10 @@ at runtime rather than at import.
 from __future__ import annotations
 
 from render import Workflows
-from render_lab_tasks_http.tasks import app as http_app
 from render_lab_tasks_notion.tasks import app as notion_app
-from render_lab_tasks_render_kv.tasks import app as kv_app
 
+from grouplink.check_link import app as check_link_app
 from grouplink.notion_schema import app as schema_app
+from grouplink.publish import app as publish_app
 
-app = Workflows.from_workflows(notion_app, kv_app, http_app, schema_app)
+app = Workflows.from_workflows(notion_app, check_link_app, schema_app, publish_app)
