@@ -92,6 +92,7 @@ class TestGmailComposeUrl:
             ("mailto:?subject=Hi", f"{GMAIL}&su=Hi"),
             ("mailto:?to=a@b.com&subject=Hi", f"{GMAIL}&to=a@b.com&su=Hi"),
             ("mailto:a@b.com?To=c@d.com", f"{GMAIL}&to=a@b.com,c@d.com"),
+            ("mailto:a@b.com?s%75bject=Hi", f"{GMAIL}&to=a@b.com&su=Hi"),
         ],
     )
     def test_maps_a_mailto_url_to_gmail_compose(self, mailto: str, expected: str) -> None:

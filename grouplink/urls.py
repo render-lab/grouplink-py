@@ -11,7 +11,7 @@ percent-encoded characters.
 from __future__ import annotations
 
 import re
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qsl, quote, unquote
 
 from ada_url import URL
 
@@ -92,19 +92,16 @@ def gmail_compose_url(mailto: str) -> str:
     is decoded and encoded again, so a raw space, `#`, `&`, or `+` from the Notion
     cell cannot change how Gmail reads the query string.
     """
-    recipients, _, headers = normalize_mailto(mailto)[len(_MAILTO) :].partition("?")
-    to = [recipients]
-    params: list[tuple[str, str]] = []
-    for header in headers.split("&"):
-        name, _, value = header.partition("=")
-        name = name.lower()
-        if name == "to":
-            to.append(value)
-        elif name in _GMAIL_PARAMS:
-            params.append((_GMAIL_PARAMS[name], value))
-    params = [("to", ",".join(filter(None, to))), *params]
+    recipients, _, query = normalize_mailto(mailto)[len(_MAILTO) :].partition("?")
+    # `parse_qsl` reads `+` as a space, but in a mailto: URL it is a plus sign.
+    headers = [(name.lower(), value) for name, value in parse_qsl(query.replace("+", "%2B"))]
+
+    to = [unquote(recipients), *(value for name, value in headers if name == "to")]
+    params = [("to", ",".join(filter(None, to)))]
+    params += [(_GMAIL_PARAMS[name], value) for name, value in headers if name in _GMAIL_PARAMS]
+
     return _GMAIL_COMPOSE + "".join(
-        f"&{name}={quote(unquote(value), safe='@,')}" for name, value in params if value
+        f"&{name}={quote(value, safe='@,')}" for name, value in params if value
     )
 
 
