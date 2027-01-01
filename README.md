@@ -11,7 +11,7 @@ Render's links page. A Render Workflow reads the links from Notion, health-check
 - `grouplink/assets/`: Fonts, icons, and logos
 - `scripts/`: Local preview scripts
 - `tests/`: Unit, golden-page, and live tests
-- `render.yaml`: Render Blueprint for the web service and the Key Value instance
+- `render.yaml`: Render Blueprint for the Workflow, the web service, and the Key Value instance
 
 ## How it works
 
@@ -122,17 +122,16 @@ The preview scripts refuse to write to a Redis that is not on your machine.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/render-lab/grouplink-py)
 
-Blueprints don't support Workflows yet, so you create the Workflow in the Dashboard. The web service fails its first deploy because `WORKFLOW_SLUG` is empty. Step 5 fixes it.
+The Blueprint creates the `grouplink-py` Workflow, the `grouplink-webhook-py` web service, and the `grouplink-cache` Key Value instance.
 
 1. Create a Notion connection at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) with only the **Read content** capability. Copy its token, then connect it to both databases from each database's **⋯ > Connections** menu. Creating an internal connection needs workspace owner rights. If you are not an owner, see [Public Notion connection](#public-notion-connection).
-2. Deploy the Blueprint. It creates the `grouplink-cache` Key Value instance and the `grouplink-webhook-py` web service. Leave `WORKFLOW_SLUG` blank and note the web service's URL.
-3. Create a Workflow on the same repo:
-   - Build command: `uv sync --locked --no-dev --no-install-project`
-   - Start command: `uv run --no-sync python -m grouplink.main`
-4. Set the Workflow's environment variables from [Configuration](#configuration). Set `DRY_RUN=true` for the first deploy.
-5. Set `WORKFLOW_SLUG` and `RENDER_API_KEY` on the web service and redeploy it. For the key's permissions, see [Render API key](#render-api-key).
-6. Create the Notion webhook subscription. See [Notion webhook](#notion-webhook).
-7. Remove `DRY_RUN` from the Workflow and edit a row in Notion. The page returns 503 until the first run writes the snapshot.
+2. Create a Render API key. See [Render API key](#render-api-key).
+3. Deploy the Blueprint. Render asks for the values that [Configuration](#configuration) marks as "You set this". Leave `SITE_URL` and `NOTION_WEBHOOK_SECRET` blank. Leave `SLACK_WEBHOOK_URL` blank if you do not want alerts.
+4. Set `SITE_URL` on the Workflow to the web service's URL.
+5. Create the Notion webhook subscription. See [Notion webhook](#notion-webhook).
+6. Edit a row in Notion. The page returns 503 until the first run writes the snapshot.
+
+Render asks for these values only when it creates a service. To add or change one later, set it on the service in the Dashboard.
 
 ### Render API key
 
@@ -177,32 +176,34 @@ curl -X POST https://<webhook-host>/tasks/grouplink.rebuild \
 
 ## Configuration
 
+The Source column shows who sets each variable. The Blueprint does not set the optional variables.
+
 The Workflow reads the following variables:
 
-| Variable                      | Default  | Purpose                                     |
-| ----------------------------- | -------- | ------------------------------------------- |
-| `NOTION_TOKEN`                | —        | Notion connection token                     |
-| `NOTION_LINKS_DATABASE_ID`    | —        | The links database                          |
-| `NOTION_PROFILES_DATABASE_ID` | —        | The profiles database                       |
-| `REDIS_URL`                   | —        | Internal connection string of `grouplink-cache` |
-| `SITE_URL`                    | —        | Public URL, shown in the run log            |
-| `SITE_DEFAULT_SLUG`           | —        | Slug of the profile served at `/`           |
-| `DRY_RUN`                     | `false`  | Set to `true` to skip the snapshot write    |
-| `LINKS_LIMIT`                 | `1000`   | Most rows to use from each Notion database  |
-| `SLACK_WEBHOOK_URL`           | —        | Slack incoming webhook for alerts. Secret.  |
+| Variable                      | Default | Source       | Purpose                                         |
+| ----------------------------- | ------- | ------------ | ----------------------------------------------- |
+| `NOTION_TOKEN`                | —       | You set this | Notion connection token. Secret.                |
+| `NOTION_LINKS_DATABASE_ID`    | —       | You set this | The links database                              |
+| `NOTION_PROFILES_DATABASE_ID` | —       | You set this | The profiles database                           |
+| `REDIS_URL`                   | —       | Blueprint    | Internal connection string of `grouplink-cache` |
+| `SITE_URL`                    | —       | You set this | URL of the web service, shown in the run log    |
+| `SITE_DEFAULT_SLUG`           | —       | You set this | Slug of the profile served at `/`               |
+| `SLACK_WEBHOOK_URL`           | —       | You set this | Slack incoming webhook for alerts. Secret.      |
+| `DRY_RUN`                     | `false` | Optional     | Set to `true` to skip the snapshot write        |
+| `LINKS_LIMIT`                 | `1000`  | Optional     | Most rows to use from each Notion database      |
 
 The web service reads the following variables:
 
-| Variable                | Default             | Purpose                                       |
-| ----------------------- | ------------------- | --------------------------------------------- |
-| `REDIS_URL`             | —                   | Set by the Blueprint                          |
-| `RENDER_API_KEY`        | —                   | Starts Workflow runs                          |
-| `WORKFLOW_SLUG`         | —                   | Slug of the Workflow service                  |
-| `NOTION_WEBHOOK_SECRET` | —                   | Verification token of the Notion subscription |
-| `DISPATCH_TOKEN`        | —                   | Bearer token for `POST /tasks/:task`          |
-| `REBUILD_TASK`          | `grouplink.rebuild` | Task the webhook starts                       |
-| `DEBOUNCE_MS`           | `60000`             | Wait time after an edit before a run starts   |
-| `SLACK_WEBHOOK_URL`     | —                   | Slack incoming webhook for alerts. Secret.    |
+| Variable                | Default             | Source       | Purpose                                                |
+| ----------------------- | ------------------- | ------------ | ------------------------------------------------------ |
+| `REDIS_URL`             | —                   | Blueprint    | Internal connection string of `grouplink-cache`        |
+| `WORKFLOW_SLUG`         | —                   | Blueprint    | Slug of the Workflow                                   |
+| `DISPATCH_TOKEN`        | —                   | Blueprint    | Bearer token for `POST /tasks/:task`. Secret.          |
+| `REBUILD_TASK`          | `grouplink.rebuild` | Blueprint    | Task the webhook starts                                |
+| `DEBOUNCE_MS`           | `60000`             | Blueprint    | Wait time after an edit before a run starts            |
+| `RENDER_API_KEY`        | —                   | You set this | Starts Workflow runs. Secret.                          |
+| `NOTION_WEBHOOK_SECRET` | —                   | You set this | Verification token of the Notion subscription. Secret. |
+| `SLACK_WEBHOOK_URL`     | —                   | You set this | The same value as on the Workflow. Secret.             |
 
 ## Checks
 

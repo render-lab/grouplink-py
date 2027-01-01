@@ -1,15 +1,47 @@
-# Blueprint for everything except the Workflow: the web service that serves the
-# page and receives Notion's webhook, and the Key Value instance that holds the
-# published site. Blueprints don't support Workflows yet, so create the Workflow
-# service in the Dashboard and set its env vars there, including REDIS_URL, copied
-# from this Key Value instance's internal connection string.
+# Blueprint for the whole app: the Workflow that builds the site, the web service
+# that serves it and receives Notion's webhook, and the Key Value instance that
+# holds the published site.
 #
-# Order: apply this Blueprint, create the Workflow, then set WORKFLOW_SLUG.
+# There is no environment group. A group cannot hold a `sync: false` secret or a
+# value from another service, and the two services share only values of those kinds.
 projects:
   - name: grouplink
     environments:
       - name: production
         services:
+          # Reads Notion, health-checks the links, and writes the snapshot to Key Value.
+          - type: workflow
+            name: grouplink-py
+            runtime: python
+            region: oregon
+            # Render installs uv because uv.lock is in the repo root. --locked
+            # fails the build when uv.lock does not match pyproject.toml.
+            buildCommand: uv sync --locked --no-dev --no-install-project
+            startCommand: uv run --no-sync python -m grouplink.main
+            autoDeployTrigger: commit
+            envVars:
+              - key: NOTION_TOKEN
+                sync: false
+              - key: NOTION_LINKS_DATABASE_ID
+                sync: false
+              - key: NOTION_PROFILES_DATABASE_ID
+                sync: false
+              # Slug of the profile the root page shows.
+              - key: SITE_DEFAULT_SLUG
+                sync: false
+              # URL of the web service, for the run log. Unset until the first deploy.
+              - key: SITE_URL
+                sync: false
+              # Slack incoming webhook for alerts. Unset sends no alerts.
+              - key: SLACK_WEBHOOK_URL
+                sync: false
+              # The Workflow writes the published site here.
+              - key: REDIS_URL
+                fromService:
+                  type: keyvalue
+                  name: grouplink-cache
+                  property: connectionString
+
           # Serves each profile's page from the snapshot in Key Value. Notion posts
           # here on every edit; the receiver debounces and starts one
           # grouplink.rebuild run. On the starter plan so it is always on — a free
@@ -19,8 +51,6 @@ projects:
             runtime: python
             plan: starter
             region: oregon
-            # Render installs uv because uv.lock is in the repo root. --locked
-            # fails the build when uv.lock does not match pyproject.toml.
             buildCommand: uv sync --locked --no-dev --no-install-project
             startCommand: uv run --no-sync python -m grouplink.webhook
             healthCheckPath: /healthz
@@ -32,7 +62,10 @@ projects:
               - key: RENDER_API_KEY
                 sync: false
               - key: WORKFLOW_SLUG
-                sync: false
+                fromService:
+                  type: workflow
+                  name: grouplink-py
+                  property: slug
               # Verification token of the Notion subscription. Unset until the
               # handshake lands; see the README.
               - key: NOTION_WEBHOOK_SECRET
@@ -43,7 +76,7 @@ projects:
                 value: grouplink.rebuild
               - key: DEBOUNCE_MS
                 value: "60000"
-              # Slack incoming webhook for alerts. Unset sends no alerts.
+              # The same value as on the Workflow.
               - key: SLACK_WEBHOOK_URL
                 sync: false
               # The web service reads the published site from here.
