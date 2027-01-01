@@ -231,6 +231,33 @@ class TestNotionWebhook:
         assert len(s.dispatch.calls) == 3
         assert "gave up on grouplink.rebuild after 3 attempts" in caplog.text
 
+    async def test_reports_once_after_the_last_retry(self) -> None:
+        reports: list[tuple[int, str]] = []
+
+        async def on_give_up(text: str) -> None:
+            reports.append((len(dispatch.calls), text))
+
+        dispatch = Flaky(failures=10)
+        s = Setup(dispatch=dispatch, retry_delays=(0.01, 0.01), on_give_up=on_give_up)
+
+        s.signed_post(event("page.created"))
+        await asyncio.sleep(0.3)
+        assert [calls for calls, _ in reports] == [3]
+        assert "grouplink.rebuild" in reports[0][1]
+
+    async def test_reports_nothing_when_a_retry_works(self) -> None:
+        reports: list[str] = []
+
+        async def on_give_up(text: str) -> None:
+            reports.append(text)
+
+        s = Setup(dispatch=Flaky(failures=1), retry_delays=(0.01,), on_give_up=on_give_up)
+
+        s.signed_post(event("page.created"))
+        await asyncio.sleep(0.3)
+        assert len(s.dispatch.calls) == 2
+        assert reports == []
+
     async def test_a_new_edit_replaces_the_retry(self) -> None:
         s = Setup(dispatch=Flaky(failures=1), retry_delays=(0.2,))
 

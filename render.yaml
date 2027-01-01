@@ -43,6 +43,9 @@ projects:
                 value: grouplink.rebuild
               - key: DEBOUNCE_MS
                 value: "60000"
+              # Slack incoming webhook for alerts. Unset sends no alerts.
+              - key: SLACK_WEBHOOK_URL
+                sync: false
               # The web service reads the published site from here.
               - key: REDIS_URL
                 fromService:

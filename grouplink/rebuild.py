@@ -1,5 +1,6 @@
 """grouplink.rebuild — read the profiles and their links from Notion, health-check
 the links, publish the site to Key Value for the web service to serve, and log the outcome.
+Problems and failures also go to Slack.
 
 Every `await ctx.run(...)` below is a separate durable run on its own instance, with
 that task's retry policy, tracked in the dashboard. The health check fans out
@@ -17,11 +18,13 @@ from typing import TypedDict
 from render import TaskContext
 from render.client.errors import TaskRunError
 
+from grouplink.alerts import post_alert
 from grouplink.app import app
 from grouplink.check_link import REFUSED_STATUSES, check_link
-from grouplink.config import RebuildInput, load_config
+from grouplink.config import RebuildConfig, RebuildInput, load_config
 from grouplink.icons import DEFAULT_ICON
 from grouplink.links import (
+    HIDDEN_REASON,
     SkippedRow,
     fetchable_urls,
     skipped_rows,
@@ -65,8 +68,18 @@ class RebuildResult(TypedDict):
 
 @app.task(name="grouplink.rebuild")
 async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> RebuildResult:
-    cfg = load_config(input)
+    cfg: RebuildConfig | None = None
+    try:
+        cfg = load_config(input)
+        return await _rebuild(ctx, cfg)
+    except Exception as error:
+        # With no config, the run cannot know if it is a dry run.
+        if cfg is None or not cfg.dry_run:
+            await post_alert(f"grouplink.rebuild failed.\n{type(error).__name__}: {error}")
+        raise
 
+
+async def _rebuild(ctx: TaskContext, cfg: RebuildConfig) -> RebuildResult:
     # The snapshot keeps this time, so an older read cannot replace a newer one.
     started_at = datetime.now(UTC)
 
@@ -119,13 +132,14 @@ async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> Rebuil
     if outcome == "unchanged":
         if dead_links:
             _log_outcome("grouplink is unchanged, but some links are unreachable.", dead_links)
-        return result
-    result["published"] = True
-
-    _log_outcome(
-        f"grouplink is live with {len(card_urls)} links across {len(pages)} pages. {cfg.site_url}",
-        dead_links,
-    )
+    else:
+        result["published"] = True
+        _log_outcome(
+            f"grouplink is live with {len(card_urls)} links across {len(pages)} pages. "
+            f"{cfg.site_url}",
+            dead_links,
+        )
+    await _alert_problems(dead_links, skipped)
     return result
 
 
@@ -168,6 +182,16 @@ def _unreachable(status: int | None) -> bool:
 
 def _to_skipped_dto(row: SkippedRow) -> SkippedRowDTO:
     return {"title": row.title, "url": row.url, "reason": row.reason}
+
+
+async def _alert_problems(dead_links: list[str], skipped: list[SkippedRow]) -> None:
+    """Post one message with the dead links and the skipped rows, if there are any."""
+    lines = [f"Dead link: {link}" for link in dead_links]
+    lines += [
+        f"Skipped row: {row.title}: {row.reason}" for row in skipped if row.reason != HIDDEN_REASON
+    ]
+    if lines:
+        await post_alert("\n".join(["grouplink.rebuild found problems.", *lines]))
 
 
 def _log_outcome(text: str, dead_links: list[str]) -> None:
