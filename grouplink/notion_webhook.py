@@ -61,8 +61,8 @@ def verify_signature(raw_body: str, header: str | None, secret: str) -> bool:
     if not header:
         return False
     digest = hmac.new(secret.encode("utf-8"), raw_body.encode("utf-8"), hashlib.sha256)
-    expected = f"sha256={digest.hexdigest()}".encode()
-    return hmac.compare_digest(expected, header.encode("utf-8"))
+    expected = f"sha256={digest.hexdigest()}"
+    return hmac.compare_digest(expected.encode("utf-8"), header.encode("utf-8"))
 
 
 def _string_field(body: Any, key: str) -> str:
