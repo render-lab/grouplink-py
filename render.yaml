@@ -44,12 +44,12 @@ projects:
 
           # Serves each profile's page from the snapshot in Key Value. Notion posts
           # here on every edit; the receiver debounces and starts one
-          # grouplink.rebuild run. On the starter plan so it is always on — a free
+          # grouplink.rebuild run. On a paid plan so it is always on — a free
           # instance spins down after 15 minutes idle, and this is the only trigger.
           - type: web
             name: grouplink-webhook-py
             runtime: python
-            plan: starter
+            plan: 0.5c-512mb
             region: oregon
             buildCommand: uv sync --locked --no-dev --no-install-project
             startCommand: uv run --no-sync python -m grouplink.webhook
@@ -88,7 +88,7 @@ projects:
 
           - type: keyvalue
             name: grouplink-cache
-            plan: starter
+            plan: 256mb
             region: oregon
             # volatile-lru evicts only keys with a TTL. grouplink:site, the published
             # site, has none, so it is never evicted.
