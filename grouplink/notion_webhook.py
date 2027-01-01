@@ -79,7 +79,8 @@ def _string_field(body: Any, key: str) -> str:
 class NotionWebhook:
     """One pending dispatch lives on the instance, so eight edits in one sitting
     collapse into one run and one health-check pass over every link. If the run cannot
-    start, the instance tries again after each wait in `retry_delays`, in seconds.
+    start, the instance tries again after each wait in `retry_delays`, in seconds. After
+    the last retry fails, it calls `on_give_up` with a message.
 
     There is no filter on database ID. Under Notion API version 2025-09-03 an event's
     `data.parent.id` is a data source ID rather than the database ID in
@@ -96,12 +97,14 @@ class NotionWebhook:
         secret: str | None = None,
         debounce_ms: int = DEFAULT_DEBOUNCE_MS,
         retry_delays: tuple[float, ...] = (5, 30, 120, 600),
+        on_give_up: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._dispatch = dispatch
         self._task = task
         self._secret = secret
         self._debounce_ms = debounce_ms
         self._retry_delays = retry_delays
+        self._on_give_up = on_give_up
         #: The task that sleeps through the quiet period or a retry wait.
         self._pending: asyncio.Task[None] | None = None
         #: The dispatch call that has not returned yet. It does not include retry waits.
@@ -135,7 +138,14 @@ class NotionWebhook:
             # Wait in _pending, so a new edit or a shutdown can replace the retry.
             self._pending = asyncio.current_task()
         self._pending = None
-        log.error("gave up on %s after %d attempts", self._task, 1 + len(self._retry_delays))
+        attempts = 1 + len(self._retry_delays)
+        log.error("gave up on %s after %d attempts", self._task, attempts)
+        if self._on_give_up is not None:
+            await self._on_give_up(
+                f"The web service could not start {self._task} after {attempts} attempts.\n"
+                "The latest Notion edits are not on the site.\n"
+                "See the web service log."
+            )
 
     async def _dispatch_now(self) -> bool:
         """Return True if the run started."""

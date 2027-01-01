@@ -37,6 +37,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from grouplink.alerts import post_alert
 from grouplink.config import env_int
 from grouplink.logs import configure as configure_logging
 from grouplink.notion_webhook import (
@@ -324,6 +325,7 @@ def build_app() -> Starlette:
             task=task,
             secret=os.environ.get("NOTION_WEBHOOK_SECRET"),
             debounce_ms=env_int(os.environ, "DEBOUNCE_MS", DEFAULT_DEBOUNCE_MS),
+            on_give_up=post_alert,
         ),
         store=SiteStore(read=read_site, rebuild=lambda: dispatcher.start(task, [{}])),
         on_shutdown=redis.aclose,

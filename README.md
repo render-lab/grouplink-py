@@ -7,6 +7,7 @@ Render's links page. A Render Workflow reads the links from Notion, health-check
 - `grouplink/rebuild.py`: The `grouplink.rebuild` Workflow task
 - `grouplink/webhook.py`: Web service that serves the pages and receives Notion's webhook
 - `grouplink/page.py`: Renders the HTML page
+- `grouplink/alerts.py`: Sends problems to Slack
 - `grouplink/assets/`: Fonts, icons, and logos
 - `scripts/`: Local preview scripts
 - `tests/`: Unit, golden-page, and live tests
@@ -20,6 +21,14 @@ Render's links page. A Render Workflow reads the links from Notion, health-check
 4. The web service renders each page from the snapshot on request.
 
 There is no schedule. The run logs the live URL and any dead links. If a run fails, the error shows in the run's logs in the Render Dashboard.
+
+If `SLACK_WEBHOOK_URL` is set, Slack also gets these problems:
+
+- Dead links and skipped rows, on each run that finds them. Rows with `Visible` unchecked are left out.
+- The error of each run attempt that fails. Render tries a failed run up to 3 more times, so a later attempt can work.
+- A message from the web service when it cannot start a run after its last retry.
+
+Dry runs send nothing, unless the configuration does not load. A run that a newer run replaced also sends nothing. To get the URL, create a Slack app and add an [incoming webhook](https://api.slack.com/messaging/webhooks) for your channel.
 
 ## Architecture
 
@@ -180,6 +189,7 @@ The Workflow reads the following variables:
 | `SITE_DEFAULT_SLUG`           | —        | Slug of the profile served at `/`           |
 | `DRY_RUN`                     | `false`  | Set to `true` to skip the snapshot write    |
 | `LINKS_LIMIT`                 | `1000`   | Most rows to use from each Notion database  |
+| `SLACK_WEBHOOK_URL`           | —        | Slack incoming webhook for alerts. Secret.  |
 
 The web service reads the following variables:
 
@@ -192,6 +202,7 @@ The web service reads the following variables:
 | `DISPATCH_TOKEN`        | —                   | Bearer token for `POST /tasks/:task`          |
 | `REBUILD_TASK`          | `grouplink.rebuild` | Task the webhook starts                       |
 | `DEBOUNCE_MS`           | `60000`             | Wait time after an edit before a run starts   |
+| `SLACK_WEBHOOK_URL`     | —                   | Slack incoming webhook for alerts. Secret.    |
 
 ## Checks
 

@@ -485,6 +485,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "ada-url" },
+    { name = "httpx" },
     { name = "redis" },
     { name = "render" },
     { name = "render-lab-tasks-core" },
@@ -511,6 +512,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "ada-url", specifier = "==4.1.2" },
+    { name = "httpx", specifier = "==0.28.1" },
     { name = "redis", specifier = "==6.4.0" },
     { name = "render", specifier = "==1.0.1" },
     { name = "render-lab-tasks-core", specifier = "==0.1.1" },

@@ -30,7 +30,7 @@ from render_lab_tasks_notion.client import Deps as NotionDeps
 from render_lab_tasks_notion.query_database import query_database_impl
 
 from grouplink.check_link import check_link_impl
-from grouplink.links import LINK_SORTS
+from grouplink.links import HIDDEN_REASON, LINK_SORTS
 from grouplink.notion_schema import read_select_options_impl
 from grouplink.page import PageModel, render_page
 from grouplink.publish import publish_site_impl
@@ -473,7 +473,9 @@ class TestRebuild:
 
         assert result["published"] is True
         assert 'href="https://render.com/startups"' in h.html()
-        assert result["deadLinks"] == ["https://render.com/startups (no response)"]
+        assert result["deadLinks"] == [
+            "https://render.com/startups (no response or a server error)"
+        ]
 
     async def test_reports_unreachable_links(self, env: Any) -> None:
         h = harness(statuses={"https://render.com/startups": 404})
@@ -665,3 +667,113 @@ class TestRebuild:
         assert result["linkCount"] == 3
         assert h.site() is None
         assert result["published"] is False
+
+
+@pytest.fixture
+def alerts(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The text of each alert the run posts."""
+    posted: list[str] = []
+
+    async def record(text: str) -> None:
+        posted.append(text)
+
+    monkeypatch.setattr("grouplink.rebuild.post_alert", record)
+    return posted
+
+
+#: One dead link, one row with a problem, and one row hidden on purpose.
+PROBLEM_LINKS = [*LINK_PAGES, raw_page("Orphan", "https://example.com/orphan", 20, profiles=[])]
+PROBLEM_STATUSES = {"https://render.com/startups": 404}
+
+
+class TestRebuildAlerts:
+    async def test_posts_one_message_with_the_dead_links_and_skipped_rows(
+        self, env: Any, alerts: list[str]
+    ) -> None:
+        h = harness(links=PROBLEM_LINKS, statuses=PROBLEM_STATUSES)
+        await rebuild.func(h.ctx, {})
+
+        assert alerts == [
+            "grouplink.rebuild found problems.\n"
+            "Dead link: https://render.com/startups (404)\n"
+            "Skipped row: Orphan: no Profiles relation and Everyone is unchecked"
+        ]
+
+    async def test_posts_the_problems_again_when_the_site_is_unchanged(
+        self, env: Any, alerts: list[str]
+    ) -> None:
+        first = harness(statuses=PROBLEM_STATUSES)
+        await rebuild.func(first.ctx, {})
+        second = harness(site=first.site(), statuses=PROBLEM_STATUSES)
+        await rebuild.func(second.ctx, {})
+
+        assert len(alerts) == 2
+        assert alerts[0] == alerts[1]
+
+    async def test_posts_nothing_when_there_are_no_problems(
+        self, env: Any, alerts: list[str]
+    ) -> None:
+        # LINK_PAGES has one hidden row, which is not a problem.
+        h = harness()
+        result = await rebuild.func(h.ctx, {})
+
+        assert [row["title"] for row in result["skipped"]] == ["Hidden"]
+        assert alerts == []
+
+    @pytest.mark.parametrize(
+        ("title", "url"),
+        [("Draft", ""), ("Draft", "ftp://example.com"), ("", "https://example.com/draft")],
+    )
+    async def test_posts_nothing_for_a_hidden_row_that_is_not_complete(
+        self, env: Any, alerts: list[str], title: str, url: str
+    ) -> None:
+        h = harness(links=[raw_page(title, url, 1, visible=False)])
+        result = await rebuild.func(h.ctx, {})
+
+        assert [row["reason"] for row in result["skipped"]] == [HIDDEN_REASON]
+        assert alerts == []
+
+    async def test_posts_nothing_on_a_dry_run(self, env: Any, alerts: list[str]) -> None:
+        h = harness(links=PROBLEM_LINKS, statuses=PROBLEM_STATUSES)
+        await rebuild.func(h.ctx, {"dryRun": True})
+
+        assert alerts == []
+
+    async def test_posts_nothing_when_a_newer_site_is_live(
+        self, env: Any, alerts: list[str]
+    ) -> None:
+        page = PageModel(name="Newer", tagline="", cards=[])
+        later = datetime.now(UTC) + timedelta(hours=1)
+        newer = build_snapshot({"shifra": page}, "shifra", later)
+        h = harness(site=newer, links=PROBLEM_LINKS, statuses=PROBLEM_STATUSES)
+        await rebuild.func(h.ctx, {})
+
+        assert alerts == []
+
+    async def test_posts_the_error_and_raises_it_again(self, env: Any, alerts: list[str]) -> None:
+        env(SITE_DEFAULT_SLUG="nobody")
+        with pytest.raises(ValueError, match="matches no Slug"):
+            await rebuild.func(harness().ctx, {})
+
+        assert len(alerts) == 1
+        assert alerts[0].startswith(
+            "An attempt of grouplink.rebuild failed. Render tries a failed run up to 3 more times."
+            "\nValueError: SITE_DEFAULT_SLUG"
+        )
+
+    async def test_posts_nothing_when_a_dry_run_raises(self, env: Any, alerts: list[str]) -> None:
+        env(SITE_DEFAULT_SLUG="nobody", DRY_RUN="true")
+        with pytest.raises(ValueError, match="matches no Slug"):
+            await rebuild.func(harness().ctx, {})
+
+        assert alerts == []
+
+    async def test_posts_the_error_when_the_config_does_not_load(
+        self, env: Any, alerts: list[str]
+    ) -> None:
+        env(SITE_DEFAULT_SLUG="", DRY_RUN="true")
+        with pytest.raises(ValueError, match="set SITE_DEFAULT_SLUG"):
+            await rebuild.func(harness().ctx, {})
+
+        assert len(alerts) == 1
+        assert "set SITE_DEFAULT_SLUG" in alerts[0]

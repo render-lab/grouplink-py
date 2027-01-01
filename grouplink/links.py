@@ -180,16 +180,22 @@ def to_link_rows(pages: list[PageDTO]) -> list[LinkRow]:
     return [row for row in rows if is_renderable_url(row.url) and row.title]
 
 
+#: The skip reason for a row that someone hid on purpose.
+HIDDEN_REASON = "Visible is unchecked"
+
+
 def _skip_reason(row: LinkRow, known_ids: frozenset[str]) -> str:
-    """Why this row renders nowhere, or "" when it renders. Checks run in read order."""
+    """Why this row renders nowhere, or "" when it renders. A hidden row gets only
+    HIDDEN_REASON, whatever its other cells hold.
+    """
+    if not row.visible:
+        return HIDDEN_REASON
     if not row.url:
         return "no URL"
     if not is_renderable_url(row.url):
         return "URL is not a valid http, https, or mailto: link"
     if not row.title:
         return "no Title"
-    if not row.visible:
-        return "Visible is unchecked"
     if row.everyone or any(profile_id in known_ids for profile_id in row.profile_ids):
         return ""
     if not row.profile_ids:
