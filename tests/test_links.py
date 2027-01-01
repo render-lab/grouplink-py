@@ -7,6 +7,7 @@ from render_lab_tasks_notion.types import PageDTO
 
 from grouplink.links import (
     assert_default_slug,
+    assert_visible_column,
     fetchable_urls,
     group_by_profile,
     page_order,
@@ -81,6 +82,10 @@ class TestToLinkRows:
 
     def test_keeps_the_notion_order_and_drops_hidden_rows(self) -> None:
         assert [row.title for row in visible_rows(to_link_rows(PAGES))] == ["B", "A", "X"]
+
+    def test_reads_a_row_with_no_visible_column_as_hidden(self) -> None:
+        rows = to_link_rows([page({"URL": "https://a.example"}, "A")])
+        assert rows[0].visible is False
 
     def test_falls_back_to_the_title_property(self) -> None:
         rows = to_link_rows([page({"URL": "https://a.example", "Title": " Named "}, "")])
@@ -271,15 +276,33 @@ class TestSkippedRows:
     def test_names_the_check_each_row_failed(self) -> None:
         profiles = to_profile_rows(PROFILES)
         pages = [
-            page({"URL": "https://ok.example", "Profiles": ["profile-shifra"]}, "Fine"),
-            page({"URL": "", "Profiles": ["profile-shifra"]}, "No URL"),
-            page({"URL": "https://x.example"}, ""),
+            page(
+                {"Visible": True, "URL": "https://ok.example", "Profiles": ["profile-shifra"]},
+                "Fine",
+            ),
+            page({"Visible": True, "URL": "", "Profiles": ["profile-shifra"]}, "No URL"),
+            page({"Visible": True, "URL": "https://x.example"}, ""),
             page({"URL": "https://h.example", "Visible": False, "Everyone": True}, "Hidden"),
-            page({"URL": "https://o.example"}, "Orphan"),
-            page({"URL": "https://g.example", "Profiles": ["profile-ghost"]}, "Ghost"),
-            page({"URL": "ftp://example.com", "Profiles": ["profile-shifra"]}, "FTP"),
-            page({"URL": "javascript:alert(1)", "Profiles": ["profile-shifra"]}, "Script"),
-            page({"URL": "mailto:shifra@render.com", "Profiles": ["profile-shifra"]}, "Email"),
+            page({"Visible": True, "URL": "https://o.example"}, "Orphan"),
+            page(
+                {"Visible": True, "URL": "https://g.example", "Profiles": ["profile-ghost"]},
+                "Ghost",
+            ),
+            page(
+                {"Visible": True, "URL": "ftp://example.com", "Profiles": ["profile-shifra"]}, "FTP"
+            ),
+            page(
+                {"Visible": True, "URL": "javascript:alert(1)", "Profiles": ["profile-shifra"]},
+                "Script",
+            ),
+            page(
+                {
+                    "Visible": True,
+                    "URL": "mailto:shifra@render.com",
+                    "Profiles": ["profile-shifra"],
+                },
+                "Email",
+            ),
         ]
         assert [(row.title, row.reason) for row in skipped_rows(pages, profiles)] == [
             ("No URL", "no URL"),
@@ -308,6 +331,19 @@ class TestFetchableUrls:
     def test_keeps_only_the_urls_with_a_page_to_fetch(self) -> None:
         urls = ["https://render.com", "mailto:shifra@render.com", "http://render.com"]
         assert fetchable_urls(urls) == ["https://render.com", "http://render.com"]
+
+
+class TestAssertVisibleColumn:
+    def test_accepts_a_checked_or_unchecked_box(self) -> None:
+        assert_visible_column(PAGES)
+
+    def test_accepts_no_rows(self) -> None:
+        assert_visible_column([])
+
+    @pytest.mark.parametrize("props", [{}, {"Visible": None}, {"Visible": "Yes"}, {"Visible": 1}])
+    def test_rejects_a_row_with_no_boolean_visible(self, props: dict[str, Any]) -> None:
+        with pytest.raises(ValueError, match="no Visible checkbox"):
+            assert_visible_column([*PAGES, page(props, "Bad")])
 
 
 class TestAssertDefaultSlug:

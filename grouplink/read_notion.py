@@ -19,6 +19,7 @@ from grouplink.links import (
     ProfileRow,
     SkippedRow,
     assert_default_slug,
+    assert_visible_column,
     group_by_profile,
     section_ranks,
     split_profiles,
@@ -63,6 +64,7 @@ async def read_notion_site(ctx: TaskContext, cfg: RebuildConfig) -> NotionSite:
 
     profiles = to_profile_rows(profile_pages)
     servable, unservable = split_profiles(profiles)
+    assert_visible_column(link_pages)
     assert_default_slug(servable, cfg.default_slug)
     pages = group_by_profile(
         visible_rows(to_link_rows(link_pages)), servable, section_ranks(section_options)

@@ -285,6 +285,16 @@ class TestRebuild:
         assert "Hidden" not in html
         assert "render.com/secret" not in html
 
+    async def test_stops_when_the_visible_column_is_renamed(self, env: Any) -> None:
+        row = raw_page("Hidden", "https://render.com/secret", 1, visible=False)
+        row["properties"]["Shown"] = row["properties"].pop("Visible")
+        h = harness(links=[row])
+
+        with pytest.raises(ValueError, match="no Visible checkbox"):
+            await rebuild.func(h.ctx, {})
+
+        assert h.site_sets() == []
+
     async def test_sorts_the_links_query_and_leaves_the_profiles_query_unsorted(
         self, env: Any
     ) -> None:
