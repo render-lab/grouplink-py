@@ -55,7 +55,7 @@ The links database has the following properties:
 | ---------- | -------- | ---------------------------------------------------------- |
 | `Title`    | title    | Card text                                                  |
 | `URL`      | url      | Where the card points                                      |
-| `Visible`  | checkbox | Unchecked rows are not shown. The column is required.     |
+| `Visible`  | checkbox | Unchecked rows are not shown. The column is required.      |
 | `Everyone` | checkbox | Shows the link on every profile's page                     |
 | `Profiles` | relation | The profiles whose pages show the link                     |
 | `Icon`     | select   | A file name from `grouplink/assets/link-icons/`. `one`, `two`, and `three` draw a numbered box. Empty means `arrow`. |
