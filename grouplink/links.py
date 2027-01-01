@@ -9,9 +9,8 @@ from typing import Protocol
 from render_lab_tasks_notion.types import PageDTO, PropertyValue
 
 from grouplink.icons import DEFAULT_ICON, IconName, is_icon_name
-from grouplink.jsurl import is_http_url, is_mailto_url, normalize_url
-from grouplink.jsurl import parse as parse_url
 from grouplink.page import MISC_SLUG, LinkCard, PageModel, section_slug, tab_slug
+from grouplink.urls import is_http_url, is_mailto_url, normalize_url, parse_http_url
 
 
 @dataclass(frozen=True)
@@ -166,13 +165,13 @@ def is_renderable_url(url: str) -> bool:
     """Whether a card may point at this URL.
 
     An http(s) link is health-checked; a mailto: link is not, and
-    still renders. Anything else would reach httpx as a string it refuses, which
-    fails the whole rebuild rather than the one row.
+    still renders. A row with any other URL is skipped.
 
-    The http branch also parses the URL. An http(s) string httpx cannot use, such as
-    a host with a space in it, fails here instead of in the health check.
+    The http branch also parses the URL, so a host with a space in it fails here.
+    httpx refuses some hosts that pass the parse, such as `☃.net`. Those links fail
+    the health check and still render.
     """
-    return (is_http_url(url) and parse_url(url) is not None) or is_mailto_url(url)
+    return (is_http_url(url) and parse_http_url(url) is not None) or is_mailto_url(url)
 
 
 def to_link_rows(pages: list[PageDTO]) -> list[LinkRow]:
@@ -186,7 +185,7 @@ def _skip_reason(row: LinkRow, known_ids: frozenset[str]) -> str:
     if not row.url:
         return "no URL"
     if not is_renderable_url(row.url):
-        return "URL is not an http, https, or mailto: link"
+        return "URL is not a valid http, https, or mailto: link"
     if not row.title:
         return "no Title"
     if not row.visible:
