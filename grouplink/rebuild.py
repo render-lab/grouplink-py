@@ -16,10 +16,9 @@ from typing import TypedDict
 
 from render import TaskContext
 from render.client.errors import TaskRunError
-from render_lab_tasks_http.request import request
-from render_lab_tasks_http.types import RequestResult
 
 from grouplink.app import app
+from grouplink.check_link import REFUSED_STATUSES, check_link
 from grouplink.config import RebuildInput, load_config
 from grouplink.icons import DEFAULT_ICON
 from grouplink.links import (
@@ -36,10 +35,6 @@ from grouplink.snapshot import build_snapshot, parse_snapshot
 
 log = logging.getLogger(__name__)
 
-
-#: Statuses that mean the URL resolved but refused an unadorned GET. X answers 403 and
-#: LinkedIn answers 999 for a request with no browser fingerprint, so neither is dead.
-REFUSED_STATUSES = {401, 403, 405, 429, 999}
 
 #: Without a cap, a 100-row database opens 100 concurrent runs and hits every
 #: linked site at once.
@@ -87,13 +82,12 @@ async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> Rebuil
     card_urls = unique_urls(rows)
     web_urls = fetchable_urls(card_urls)
 
-    # 2) Batched fan-out: health-check every link. tasks-http has no HEAD method, so
-    #    this is a GET whose body we discard.
-    checks = await _map_in_batches(web_urls, lambda url: _check(ctx, url))
+    # 2) Batched fan-out: health-check every link.
+    statuses = await _map_in_batches(web_urls, lambda url: _check(ctx, url))
     dead_links = [
-        f"{url} ({check['status'] if check else 'no response'})"
-        for url, check in zip(web_urls, checks, strict=True)
-        if _unreachable(check)
+        f"{url} ({'no response' if status is None else status})"
+        for url, status in zip(web_urls, statuses, strict=True)
+        if _unreachable(status)
     ]
 
     # 3) Build the snapshot the web service serves: every profile's page model and
@@ -144,11 +138,10 @@ async def _map_in_batches[T, R](items: list[T], fn: Callable[[T], Awaitable[R]])
     return results
 
 
-async def _check(ctx: TaskContext, url: str) -> RequestResult | None:
-    """The GET's status, or None when the request fails after its retries. The http
-    pack raises on any status of 500 or more, which includes LinkedIn's 999."""
+async def _check(ctx: TaskContext, url: str) -> int | None:
+    """The GET's status, or None when the check fails after its retries."""
     try:
-        return await ctx.run(request, {"method": "GET", "url": url})
+        return await ctx.run(check_link, {"url": url})
     except TaskRunError as error:
         log.warning("health check failed for %s: %s", url, error)
         return None
@@ -167,10 +160,10 @@ def _report_notion_problems(site: NotionSite) -> list[SkippedRow]:
     return skipped
 
 
-def _unreachable(check: RequestResult | None) -> bool:
-    if check is None:
+def _unreachable(status: int | None) -> bool:
+    if status is None:
         return True
-    return not check["ok"] and int(check["status"]) not in REFUSED_STATUSES
+    return not 200 <= status < 300 and status not in REFUSED_STATUSES
 
 
 def _to_skipped_dto(row: SkippedRow) -> SkippedRowDTO:
