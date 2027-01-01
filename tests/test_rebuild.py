@@ -25,11 +25,11 @@ from fakeredis import FakeAsyncRedis, FakeRedis, FakeServer
 from render.client.errors import TaskRunError
 from render_lab_tasks_http.client import Client as HttpPackClient
 from render_lab_tasks_http.client import Deps as HttpDeps
-from render_lab_tasks_http.request import request_impl
 from render_lab_tasks_notion.client import Client as NotionPackClient
 from render_lab_tasks_notion.client import Deps as NotionDeps
 from render_lab_tasks_notion.query_database import query_database_impl
 
+from grouplink.check_link import check_link_impl
 from grouplink.links import LINK_SORTS
 from grouplink.notion_schema import read_select_options_impl
 from grouplink.page import PageModel, render_page
@@ -117,7 +117,7 @@ PROFILE_PAGES = [
 
 @dataclass
 class Fakes:
-    #: URL -> status, for http.request. Defaults to 200.
+    #: URL -> status, for grouplink.checkLink. Defaults to 200.
     statuses: dict[str, int] = field(default_factory=dict)
     #: Raw link rows, when a case needs more or fewer than LINK_PAGES.
     links: list[dict[str, Any]] | None = None
@@ -191,7 +191,7 @@ class Harness:
         self.peak_in_flight = max(self.peak_in_flight, self._in_flight)
         try:
             await asyncio.sleep(0)
-            return await request_impl(
+            return await check_link_impl(
                 self.ctx, input, deps=HttpDeps(http=HttpPackClient(self._http, env=ENV))
             )
         finally:
@@ -210,7 +210,7 @@ class Harness:
                 self.ctx, a, deps=NotionDeps(notion=NotionPackClient(self._http, env=ENV))
             ),
             "grouplink.publishSite": lambda a: publish_site_impl(self.ctx, a, redis=self.redis),
-            "http.request": self._check,
+            "grouplink.checkLink": self._check,
         }
         self.tasks.append(task.name)
         route = routes.get(task.name)
@@ -453,7 +453,7 @@ class TestRebuild:
         assert "utm_" not in html
 
     async def test_publishes_when_a_health_check_fails(self, env: Any) -> None:
-        h = harness(statuses={"https://render.com/startups": 999})
+        h = harness(statuses={"https://render.com/startups": 503})
         result = await rebuild.func(h.ctx, {})
 
         assert result["published"] is True
@@ -468,7 +468,7 @@ class TestRebuild:
     async def test_does_not_call_a_link_dead_when_the_site_refuses_a_bot_get(
         self, env: Any
     ) -> None:
-        h = harness(statuses={"https://example.com/alex": 403})
+        h = harness(statuses={"https://example.com/alex": 403, "https://render.com/startups": 999})
         result = await rebuild.func(h.ctx, {})
         assert result["deadLinks"] == []
 
