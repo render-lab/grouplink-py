@@ -364,7 +364,7 @@ requires-dist = [
     { name = "render", specifier = "==1.0.1" },
     { name = "render-lab-tasks-core", specifier = "==0.1.1" },
     { name = "render-lab-tasks-http", specifier = "==0.1.0" },
-    { name = "render-lab-tasks-notion", specifier = "==0.1.0" },
+    { name = "render-lab-tasks-notion", specifier = "==0.2.0" },
     { name = "render-lab-tasks-render-kv", specifier = "==0.1.0" },
     { name = "render-lab-triggers", specifier = "==0.1.0" },
     { name = "starlette", specifier = "==1.7.0" },
@@ -1023,16 +1023,16 @@ wheels = [
 
 [[package]]
 name = "render-lab-tasks-notion"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "render" },
     { name = "render-lab-tasks-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/45/d8/52356d9ceddf1ea1ef0896a8751ebdb8613f897399bc75131ae6d7c4bd40/render_lab_tasks_notion-0.1.0.tar.gz", hash = "sha256:b78390adb8c789284d472bb0861a015709206b78b013d243cd5ecd7625344843", size = 12400, upload-time = "2026-09-09T10:41:55.808Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/80/2b68e8b654ccd814c7504e3f7a34e48c5067d3e4da45603b604cbb2d0ca5/render_lab_tasks_notion-0.2.0.tar.gz", hash = "sha256:f566a8e53910a5062e5cdd81fbba076da9f9e9f4912080ca4c384cdfca0cba94", size = 14209, upload-time = "2026-12-17T21:31:33.882Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/15/bc/7c2e15e9c10ab5b227e6a0bc6f562f3fa7c9ad62ac0d30600e51c97b5563/render_lab_tasks_notion-0.1.0-py3-none-any.whl", hash = "sha256:310db7b101c32e089d16ec96986756cffdcbd57adb9fa3d3c0e7ae980e6b642b", size = 20173, upload-time = "2026-09-09T10:41:54.618Z" },
+    { url = "https://files.pythonhosted.org/packages/51/80/ca091b7d84d5e9deb1b5a74dc6c9394466bd30e5757417f8084dc284b19c/render_lab_tasks_notion-0.2.0-py3-none-any.whl", hash = "sha256:5b2b01633456e7049c4f8abb0bd5076e131ce97ebf3500c94adbc0af93b6a34e", size = 22405, upload-time = "2026-12-17T21:31:32.937Z" },
 ]
 
 [[package]]

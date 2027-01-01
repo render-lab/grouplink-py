@@ -1,7 +1,7 @@
 """Composition test. Drives the real grouplink.rebuild task, routing every chained
 ctx.run to the owning pack's *_impl with a fake injected at the vendor port. No
-network and no secrets, but the pack code, the DTO mapping, the relation shim, and
-the composition in grouplink/rebuild.py are all real.
+network and no secrets, but the pack code, the DTO mapping, and the composition in
+grouplink/rebuild.py are all real.
 
 The vendor port for three of the four packs is an httpx.AsyncClient, so the fake goes
 in as an httpx.MockTransport and the pack's own request building, pagination, and DTO

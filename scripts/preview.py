@@ -13,7 +13,6 @@ import asyncio
 from dotenv import load_dotenv
 from render_lab_test_utils import local_ctx
 
-import grouplink.notion_relation  # noqa: F401  (imported for its side effect)
 from grouplink.config import load_config
 from grouplink.links import to_page_model
 from grouplink.read_notion import read_notion_site
