@@ -581,6 +581,46 @@ class TestRebuild:
             "reason": 'Slug "assets" is reserved for the web service',
         } in result["skipped"]
 
+    async def test_warns_and_drops_the_links_over_the_limit(
+        self, env: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        env(LINKS_LIMIT="2")
+        h = harness(links=[raw_page(f"Link {i}", f"https://example.com/{i}", i) for i in range(3)])
+        result = await rebuild.func(h.ctx, {})
+
+        assert result["linkCount"] == 2
+        assert [card.title for card in h.snapshot().pages["shifra"].cards] == ["Link 0", "Link 1"]
+        assert (
+            "the links database has more than 2 rows, so the rest are not on the site"
+            in caplog.text
+        )
+
+    async def test_warns_and_drops_the_profiles_over_the_limit(
+        self, env: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        env(LINKS_LIMIT="2")
+        h = harness(
+            links=LINK_PAGES[:2],
+            profiles=[*PROFILE_PAGES, raw_profile("profile-sam", "Sam", "sam", "Third.")],
+        )
+        await rebuild.func(h.ctx, {})
+
+        assert list(h.snapshot().pages) == ["shifra", "alex"]
+        assert (
+            "the profiles database has more than 2 rows, so the rest are not on the site"
+            in caplog.text
+        )
+
+    async def test_does_not_warn_when_the_rows_equal_the_limit(
+        self, env: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        env(LINKS_LIMIT="2")
+        h = harness(links=LINK_PAGES[:2])
+        result = await rebuild.func(h.ctx, {})
+
+        assert result["linkCount"] == 2
+        assert "has more than" not in caplog.text
+
     async def test_writes_nothing_on_a_dry_run(self, env: Any) -> None:
         env(DRY_RUN="true")
         h = harness()
