@@ -53,6 +53,9 @@ REBUILD_EVENTS = frozenset(
 
 DEFAULT_DEBOUNCE_MS = 60_000
 
+# The Render client has no timeout. `flush` can make two calls in the 30 s stop window.
+DISPATCH_TIMEOUT_SECONDS = 10
+
 
 def verify_signature(raw_body: str, header: str | None, secret: str) -> bool:
     """Notion signs the raw body with HMAC-SHA256 keyed by the subscription's
@@ -136,10 +139,11 @@ class NotionWebhook:
     async def _dispatch_now(self) -> bool:
         """Return True if the run started."""
         try:
-            started = await self._dispatch(self._task, [{}])
+            async with asyncio.timeout(DISPATCH_TIMEOUT_SECONDS):
+                started = await self._dispatch(self._task, [{}])
             log.info("dispatched %s (%s)", self._task, started.get("runId"))
         except Exception as error:
-            log.error("dispatch failed: %s", error)
+            log.error("dispatch failed: %r", error)
             return False
         return True
 
