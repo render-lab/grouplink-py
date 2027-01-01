@@ -2,7 +2,36 @@ from __future__ import annotations
 
 import pytest
 
-from grouplink.jsurl import gmail_compose_url, normalize_url
+from grouplink.urls import gmail_compose_url, normalize_url, parse_http_url
+
+
+class TestParseHttpUrl:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("https://render.com", "https://render.com/"),
+            ("HTTP://RENDER.COM:80/a", "http://render.com/a"),
+            ("https://[::1]/", "https://[::1]/"),
+            ("https://render%2Ecom/", "https://render.com/"),
+        ],
+    )
+    def test_returns_the_normalized_href(self, value: str, expected: str) -> None:
+        assert parse_http_url(value) == expected
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "https://render.com:99999/",
+            "data:text/html,x",
+            "javascript:alert(1)",
+            "mailto:a@b.com",
+            "ftp://example.com/f",
+            "not a url",
+            "",
+        ],
+    )
+    def test_returns_none_for_anything_but_a_valid_http_url(self, value: str) -> None:
+        assert parse_http_url(value) is None
 
 
 class TestNormalizeUrl:

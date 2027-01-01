@@ -57,7 +57,13 @@ class TestToLinkRows:
 
     @pytest.mark.parametrize(
         "url",
-        ["ftp://example.com", "mailto:", "javascript:alert(1)", "https://a b/"],
+        [
+            "ftp://example.com",
+            "mailto:",
+            "javascript:alert(1)",
+            "https://a b/",
+            "https://render.com:99999/",
+        ],
     )
     def test_skips_a_url_the_site_cannot_link_to(self, url: str) -> None:
         assert to_link_rows([page({"URL": url}, "Bad")]) == []
