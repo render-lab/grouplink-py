@@ -114,7 +114,7 @@ def read_link_row(page: PageDTO) -> LinkRow:
     return LinkRow(
         title=_read_string(page["title"]) or _read_string(props.get("Title")),
         url=normalize_url(_read_string(props.get("URL"))),
-        visible=props.get("Visible") is not False,
+        visible=props.get("Visible") is True,
         everyone=props.get("Everyone") is True,
         profile_ids=_profile_ids(props.get("Profiles")),
         icon=to_icon_name(props.get("Icon")),
@@ -311,6 +311,15 @@ def unique_urls(rows: list[LinkRow]) -> list[str]:
 def fetchable_urls(urls: list[str]) -> list[str]:
     """The URLs worth health-checking. A mailto: link has no page."""
     return [url for url in urls if is_http_url(url)]
+
+
+def assert_visible_column(pages: list[PageDTO]) -> None:
+    """Raise unless each row has a `Visible` checkbox.
+
+    A renamed or removed column must stop the run, so the last good page stays live.
+    """
+    if not all(isinstance(page["properties"].get("Visible"), bool) for page in pages):
+        raise ValueError("The links database has a row with no Visible checkbox")
 
 
 def assert_default_slug(profiles: list[ProfileRow], default_slug: str) -> None:
