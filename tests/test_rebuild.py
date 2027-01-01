@@ -3,9 +3,10 @@ ctx.run to the owning pack's *_impl with a fake injected at the vendor port. No
 network and no secrets, but the pack code, the DTO mapping, the relation shim, and
 the composition in grouplink/rebuild.py are all real.
 
-The vendor port for three of the four packs is an httpx.AsyncClient, so the fake goes
+The vendor port for both packs is an httpx.AsyncClient, so the fake goes
 in as an httpx.MockTransport and the pack's own request building, pagination, and DTO
-mapping all run. Key Value talks to redis instead, so that one gets a port fake.
+mapping all run. grouplink.publishSite talks to redis instead, so it gets a fake
+redis.
 """
 
 from __future__ import annotations
@@ -15,26 +16,26 @@ import json
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import httpx
 import pytest
+from fakeredis import FakeAsyncRedis, FakeRedis, FakeServer
 from render.client.errors import TaskRunError
 from render_lab_tasks_http.client import Client as HttpPackClient
 from render_lab_tasks_http.client import Deps as HttpDeps
 from render_lab_tasks_notion.client import Client as NotionPackClient
 from render_lab_tasks_notion.client import Deps as NotionDeps
 from render_lab_tasks_notion.query_database import query_database_impl
-from render_lab_tasks_render_kv.client import Deps as KvDeps
-from render_lab_tasks_render_kv.get import get_impl as kv_get_impl
-from render_lab_tasks_render_kv.set import set_impl as kv_set_impl
 
 from grouplink.check_link import check_link_impl
 from grouplink.links import LINK_SORTS
 from grouplink.notion_schema import read_select_options_impl
-from grouplink.page import render_page
+from grouplink.page import PageModel, render_page
+from grouplink.publish import publish_site_impl
 from grouplink.rebuild import rebuild
-from grouplink.snapshot import SITE_KEY, Snapshot, parse_snapshot
+from grouplink.snapshot import SITE_KEY, Snapshot, build_snapshot, parse_snapshot
 
 ENV = {
     "NOTION_LINKS_DATABASE_ID": "db_links",
@@ -114,25 +115,6 @@ PROFILE_PAGES = [
 ]
 
 
-class FakeKv:
-    """The Key Value port. Its vendor dependency is redis, not httpx."""
-
-    def __init__(self, cache: dict[str, str]) -> None:
-        self._cache = cache
-        self.sets: list[dict[str, Any]] = []
-
-    async def get(self, input: dict[str, Any]) -> dict[str, Any]:
-        return {"value": self._cache.get(input["key"])}
-
-    async def set(self, input: dict[str, Any]) -> dict[str, Any]:
-        self.sets.append(dict(input))
-        self._cache[input["key"]] = input["value"]
-        return {"ok": True}
-
-    def __getattr__(self, name: str) -> Any:
-        raise AttributeError(f"kv.{name} is not stubbed")
-
-
 @dataclass
 class Fakes:
     #: URL -> status, for grouplink.checkLink. Defaults to 200.
@@ -155,9 +137,12 @@ class Harness:
         self.notion_queries: dict[str, dict[str, Any]] = {}
         #: Name of every task the run dispatched, in order.
         self.tasks: list[str] = []
-        self.kv = FakeKv({})
+        server = FakeServer()
+        self.redis = FakeAsyncRedis(server=server, decode_responses=True)
+        #: A sync client of the same server, so a test can read with no await.
+        self.stored = FakeRedis(server=server, decode_responses=True)
         if fakes.site is not None:
-            self.kv._cache[SITE_KEY] = fakes.site
+            self.stored.set(SITE_KEY, fakes.site)
         self._in_flight = 0
         self.peak_in_flight = 0
         self._http = httpx.AsyncClient(transport=httpx.MockTransport(self._route))
@@ -224,8 +209,7 @@ class Harness:
             "grouplink.readSelectOptions": lambda a: read_select_options_impl(
                 self.ctx, a, deps=NotionDeps(notion=NotionPackClient(self._http, env=ENV))
             ),
-            "kv.get": lambda a: kv_get_impl(self.ctx, a, deps=KvDeps(render_kv=self.kv)),
-            "kv.set": lambda a: kv_set_impl(self.ctx, a, deps=KvDeps(render_kv=self.kv)),
+            "grouplink.publishSite": lambda a: publish_site_impl(self.ctx, a, redis=self.redis),
             "grouplink.checkLink": self._check,
         }
         self.tasks.append(task.name)
@@ -240,15 +224,17 @@ class Harness:
 
     # --- what the run wrote ---
 
-    def site_sets(self) -> list[dict[str, Any]]:
-        return [entry for entry in self.kv.sets if entry["key"] == SITE_KEY]
+    def site(self) -> str | None:
+        return cast("str | None", self.stored.get(SITE_KEY))
 
     def snapshot(self) -> Snapshot:
-        """The snapshot the last run wrote to Key Value."""
-        return parse_snapshot(self.site_sets()[-1]["value"])
+        """The snapshot Key Value holds."""
+        value = self.site()
+        assert value is not None
+        return parse_snapshot(value)
 
     def html(self, slug: str = "shifra") -> str:
-        """One profile's page, rendered from the snapshot the last run wrote."""
+        """One profile's page, rendered from the snapshot Key Value holds."""
         snapshot = self.snapshot()
         return render_page(
             snapshot.pages[slug],
@@ -444,7 +430,7 @@ class TestRebuild:
         h = harness()
         await rebuild.func(h.ctx, {})
 
-        assert [entry["key"] for entry in h.kv.sets] == [SITE_KEY]
+        assert h.stored.keys() == [SITE_KEY]
         assert not [task for task in h.tasks if task.startswith("scrape.")]
 
     async def test_references_assets_under_links(self, env: Any) -> None:
@@ -509,9 +495,7 @@ class TestRebuild:
         first = harness(statuses={"https://render.com/startups": 404})
         await rebuild.func(first.ctx, {})
 
-        second = harness(
-            site=first.site_sets()[0]["value"], statuses={"https://render.com/startups": 404}
-        )
+        second = harness(site=first.site(), statuses={"https://render.com/startups": 404})
         with caplog.at_level(logging.INFO, logger="grouplink.rebuild"):
             await rebuild.func(second.ctx, {})
 
@@ -537,8 +521,8 @@ class TestRebuild:
         h = harness()
         result = await rebuild.func(h.ctx, {})
 
-        assert len(h.site_sets()) == 1
-        assert h.site_sets()[0].get("ttlSeconds") is None
+        assert h.tasks.count("grouplink.publishSite") == 1
+        assert h.stored.ttl(SITE_KEY) == -1
         snapshot = h.snapshot()
         assert snapshot.default_slug == "shifra"
         assert list(snapshot.pages) == ["shifra", "alex"]
@@ -547,22 +531,58 @@ class TestRebuild:
         assert result["published"] is True
         assert result["hash"] == snapshot.hash
 
-    async def test_skips_the_site_write_when_the_hash_matches(self, env: Any) -> None:
+    async def test_reports_nothing_published_when_the_pages_match(self, env: Any) -> None:
         first = harness()
         await rebuild.func(first.ctx, {})
 
-        second = harness(site=first.site_sets()[0]["value"])
+        second = harness(site=first.site())
         result = await rebuild.func(second.ctx, {})
 
-        assert second.site_sets() == []
         assert result["published"] is False
         assert result["hash"] == first.snapshot().hash
+
+    async def test_does_not_replace_a_newer_site(
+        self, env: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        page = PageModel(name="Newer", tagline="", cards=[])
+        later = datetime.now(UTC) + timedelta(hours=1)
+        newer = build_snapshot({"shifra": page}, "shifra", later)
+        h = harness(site=newer)
+        with caplog.at_level(logging.INFO, logger="grouplink.rebuild"):
+            result = await rebuild.func(h.ctx, {})
+
+        assert result["published"] is False
+        assert h.site() == newer
+        assert "a newer rebuild is already live, so this run published nothing" in caplog.text
+
+    async def test_dates_the_snapshot_from_the_start_of_the_notion_read(
+        self, env: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class Clock:
+            time = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+
+            @classmethod
+            def now(cls, tz: Any = None) -> datetime:
+                return cls.time
+
+        h = harness()
+        notion = h._notion
+
+        def slow_notion(request: httpx.Request) -> httpx.Response:
+            Clock.time += timedelta(minutes=1)
+            return notion(request)
+
+        monkeypatch.setattr("grouplink.rebuild.datetime", Clock)
+        monkeypatch.setattr(h, "_notion", slow_notion)
+        await rebuild.func(h.ctx, {})
+
+        assert h.snapshot().built_at == "2026-12-01T10:00:00Z"
 
     async def test_overwrites_a_site_value_it_cannot_read(self, env: Any) -> None:
         h = harness(site="not json")
         result = await rebuild.func(h.ctx, {})
 
-        assert len(h.site_sets()) == 1
+        assert h.snapshot().default_slug == "shifra"
         assert result["published"] is True
 
     async def test_skips_and_reports_a_profile_with_a_reserved_slug(self, env: Any) -> None:
@@ -588,5 +608,5 @@ class TestRebuild:
 
         assert result["dryRun"] is True
         assert result["linkCount"] == 3
-        assert h.site_sets() == []
+        assert h.site() is None
         assert result["published"] is False

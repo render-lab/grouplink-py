@@ -16,7 +16,7 @@ Render's links page. A Render Workflow reads the links from Notion, health-check
 
 1. Someone edits a row in Notion.
 2. Notion sends a webhook to the web service. The web service waits for 60 seconds with no new edits, then starts one `grouplink.rebuild` run.
-3. The run reads both Notion databases, health-checks each link, and writes a snapshot to Key Value under the `grouplink:site` key.
+3. The run reads both Notion databases, health-checks each link, and writes a snapshot to Key Value under the `grouplink:site` key. It writes nothing if the published snapshot is from a later run.
 4. The web service renders each page from the snapshot on request.
 
 There is no schedule. The run logs the live URL and any dead links. If a run fails, the error shows in the run's logs in the Render Dashboard.

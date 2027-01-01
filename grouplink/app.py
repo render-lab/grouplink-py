@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from render import Workflows
 from render_lab_tasks_notion.tasks import app as notion_app
-from render_lab_tasks_render_kv.tasks import app as kv_app
 
 import grouplink.notion_relation  # noqa: F401  (imported for its side effect)
 from grouplink.check_link import app as check_link_app
 from grouplink.notion_schema import app as schema_app
+from grouplink.publish import app as publish_app
 
-app = Workflows.from_workflows(notion_app, kv_app, check_link_app, schema_app)
+app = Workflows.from_workflows(notion_app, check_link_app, schema_app, publish_app)
