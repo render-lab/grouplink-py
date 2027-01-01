@@ -24,6 +24,8 @@ class TestParseHttpUrl:
             "https://render.com:99999/",
             "data:text/html,x",
             "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            "java\tscript:alert(1)",
             "mailto:a@b.com",
             "ftp://example.com/f",
             "not a url",

@@ -390,8 +390,8 @@ class TestRebuild:
         assert reasons["Hidden"] == "Visible is unchecked"
         assert reasons["Orphan"] == "no Profiles relation and Everyone is unchecked"
         assert reasons["No URL"] == "no URL"
-        assert reasons["FTP"] == "URL is not an http, https, or mailto: link"
-        assert reasons["Script"] == "URL is not an http, https, or mailto: link"
+        assert reasons["FTP"] == "URL is not a valid http, https, or mailto: link"
+        assert reasons["Script"] == "URL is not a valid http, https, or mailto: link"
 
     async def test_reads_a_url_with_no_scheme_as_https(self, env: Any) -> None:
         """A Notion cell that holds a bare host renders. The run checks the https URL,

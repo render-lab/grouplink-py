@@ -293,8 +293,8 @@ class TestSkippedRows:
             ("Hidden", "Visible is unchecked"),
             ("Orphan", "no Profiles relation and Everyone is unchecked"),
             ("Ghost", "its Profiles relation points at no row in the Profiles database"),
-            ("FTP", "URL is not an http, https, or mailto: link"),
-            ("Script", "URL is not an http, https, or mailto: link"),
+            ("FTP", "URL is not a valid http, https, or mailto: link"),
+            ("Script", "URL is not a valid http, https, or mailto: link"),
         ]
 
 
