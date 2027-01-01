@@ -1,8 +1,8 @@
 """grouplink.rebuild — read the profiles and their links from Notion, health-check
-the links, write the site to Key Value for the web service to serve, and log the outcome.
+the links, publish the site to Key Value for the web service to serve, and log the outcome.
 
 Every `await ctx.run(...)` below is a separate durable run on its own instance, with
-that package's retry policy, tracked in the dashboard. The health check fans out
+that task's retry policy, tracked in the dashboard. The health check fans out
 in batches of BATCH_SIZE, so the run opens at most that many checks at a time.
 """
 
@@ -18,8 +18,6 @@ from render import TaskContext
 from render.client.errors import TaskRunError
 from render_lab_tasks_http.request import request
 from render_lab_tasks_http.types import RequestResult
-from render_lab_tasks_render_kv.get import get as kv_get
-from render_lab_tasks_render_kv.set import set as kv_set
 
 from grouplink.app import app
 from grouplink.config import RebuildInput, load_config
@@ -32,8 +30,9 @@ from grouplink.links import (
     unique_urls,
     unknown_icons,
 )
+from grouplink.publish import publish_site
 from grouplink.read_notion import NotionSite, read_notion_site
-from grouplink.snapshot import SITE_KEY, build_snapshot, parse_snapshot
+from grouplink.snapshot import build_snapshot, parse_snapshot
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +62,7 @@ class RebuildResult(TypedDict):
     deadLinks: list[str]
     #: sha256 of the snapshot's pages and default slug.
     hash: str
-    #: Whether the run wrote a new snapshot to Key Value.
+    #: Whether the run changed the site in Key Value.
     published: bool
     siteUrl: str
     dryRun: bool
@@ -72,6 +71,9 @@ class RebuildResult(TypedDict):
 @app.task(name="grouplink.rebuild")
 async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> RebuildResult:
     cfg = load_config(input)
+
+    # The snapshot keeps this time, so an older read cannot replace a newer one.
+    started_at = datetime.now(UTC)
 
     # 1) Parallel fan-out: read both databases and the Section options.
     site = await read_notion_site(ctx, cfg)
@@ -97,7 +99,7 @@ async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> Rebuil
     # 3) Build the snapshot the web service serves: every profile's page model and
     #    the slug the root page shows.
     models = {page.profile.slug: to_page_model(page) for page in pages}
-    snapshot = build_snapshot(models, cfg.default_slug, datetime.now(UTC))
+    snapshot = build_snapshot(models, cfg.default_slug, started_at)
     snapshot_hash = parse_snapshot(snapshot).hash
 
     result: RebuildResult = {
@@ -115,16 +117,15 @@ async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> Rebuil
     if cfg.dry_run:
         return result
 
-    # 4) Chained runs: read the published snapshot, and write the new one only when
-    #    its hash differs. One SET, so a reader never sees half of a rebuild. No TTL,
-    #    so Key Value never evicts it. The page is live when the SET returns.
-    current = await ctx.run(kv_get, {"key": SITE_KEY})
-    if _snapshot_hash(current.get("value")) == snapshot_hash:
+    # 4) Chained run: publish the snapshot. The page is live when the run returns.
+    outcome = await ctx.run(publish_site, {"value": snapshot})
+    if outcome == "stale":
+        log.info("a newer rebuild is already live, so this run published nothing")
+        return result
+    if outcome == "unchanged":
         if dead_links:
             _log_outcome("grouplink is unchanged, but some links are unreachable.", dead_links)
         return result
-
-    await ctx.run(kv_set, {"key": SITE_KEY, "value": snapshot})
     result["published"] = True
 
     _log_outcome(
@@ -170,16 +171,6 @@ def _unreachable(check: RequestResult | None) -> bool:
     if check is None:
         return True
     return not check["ok"] and int(check["status"]) not in REFUSED_STATUSES
-
-
-def _snapshot_hash(value: str | None) -> str | None:
-    """The hash of the published snapshot. None when there is none this build can read."""
-    if not value:
-        return None
-    try:
-        return parse_snapshot(value).hash
-    except ValueError:
-        return None
 
 
 def _to_skipped_dto(row: SkippedRow) -> SkippedRowDTO:

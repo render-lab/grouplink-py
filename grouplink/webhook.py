@@ -145,8 +145,8 @@ class RedactedDispatcher:
 class OnlyTask:
     """Pass a POST /tasks/:task request to the dispatch server only for one task.
 
-    The Workflow registers more tasks than the rebuild, such as the Key Value `set`
-    task. The dispatch server starts any of them, so this route answers 404 for the rest.
+    The Workflow registers more tasks than the rebuild, such as `grouplink.publishSite`.
+    The dispatch server starts any of them, so this route answers 404 for the rest.
     """
 
     def __init__(self, task: str, app: ASGIApp) -> None:
