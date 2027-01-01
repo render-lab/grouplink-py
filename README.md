@@ -28,7 +28,7 @@ If `SLACK_WEBHOOK_URL` is set, Slack also gets these problems:
 - The error of each run attempt that fails. Render tries a failed run up to 3 more times, so a later attempt can work.
 - A message from the web service when it cannot start a run after its last retry.
 
-Dry runs send nothing, unless the configuration does not load. To get the URL, create a Slack app and add an [incoming webhook](https://api.slack.com/messaging/webhooks) for your channel.
+Dry runs send nothing, unless the configuration does not load. A run that a newer run replaced also sends nothing. To get the URL, create a Slack app and add an [incoming webhook](https://api.slack.com/messaging/webhooks) for your channel.
 
 ## Architecture
 

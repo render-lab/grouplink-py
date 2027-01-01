@@ -458,7 +458,9 @@ class TestRebuild:
 
         assert result["published"] is True
         assert 'href="https://render.com/startups"' in h.html()
-        assert result["deadLinks"] == ["https://render.com/startups (no response)"]
+        assert result["deadLinks"] == [
+            "https://render.com/startups (no response or a server error)"
+        ]
 
     async def test_reports_unreachable_links(self, env: Any) -> None:
         h = harness(statuses={"https://render.com/startups": 404})

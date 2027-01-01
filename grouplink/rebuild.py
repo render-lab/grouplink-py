@@ -102,7 +102,7 @@ async def _rebuild(ctx: TaskContext, cfg: RebuildConfig) -> RebuildResult:
     # 2) Batched fan-out: health-check every link.
     statuses = await _map_in_batches(web_urls, lambda url: _check(ctx, url))
     dead_links = [
-        f"{url} ({'no response' if status is None else status})"
+        f"{url} ({'no response or a server error' if status is None else status})"
         for url, status in zip(web_urls, statuses, strict=True)
         if _unreachable(status)
     ]
