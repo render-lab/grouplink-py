@@ -93,6 +93,7 @@ def test_answers_an_unknown_slug_with_a_404_page(app: App) -> None:
     response = app.client.get("/nobody")
     assert response.status_code == 404
     assert "text/html" in response.headers["content-type"]
+    assert '<a href="/links">' in response.text
 
 
 def test_answers_a_reserved_slug_with_a_404_page(app: App) -> None:

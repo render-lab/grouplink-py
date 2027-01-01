@@ -76,7 +76,7 @@ PAGE_PATHS = (
 NOT_FOUND_HTML = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     "<title>Not found</title></head>"
-    '<body><p>There is no page here. <a href="/">Go to the links page</a>.</p></body></html>'
+    '<body><p>There is no page here. <a href="/links">Go to the links page</a>.</p></body></html>'
 )
 
 #: Largest Notion webhook body the service reads. The same limit as the
