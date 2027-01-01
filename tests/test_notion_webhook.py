@@ -93,6 +93,9 @@ class TestNotionWebhook:
         await s.quiet()
         assert s.dispatch.calls == []
 
+    async def test_rejects_a_signature_that_is_not_ascii(self) -> None:
+        assert Setup().raw_post("{}", {"x-notion-signature": "sha256=é"}).status == 401
+
     async def test_accepts_the_unsigned_handshake_only_while_the_secret_is_unset(self) -> None:
         handshake = {"verification_token": "secret-from-notion"}
 
