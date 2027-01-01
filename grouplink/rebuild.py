@@ -80,8 +80,7 @@ async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> Rebuil
     card_urls = unique_urls(rows)
     web_urls = fetchable_urls(card_urls)
 
-    # 2) Batched fan-out: health-check every link. tasks-http has no HEAD method, so
-    #    this is a GET whose body we discard.
+    # 2) Batched fan-out: health-check every link.
     statuses = await _map_in_batches(web_urls, lambda url: _check(ctx, url))
     dead_links = [
         f"{url} ({'no response' if status is None else status})"

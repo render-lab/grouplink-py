@@ -2,6 +2,7 @@
 
 The HTTP pack raises on a status of 500 or more, and the parent run gets only the
 error text. This task calls the pack's code in its own run, so it can read the status.
+The pack has no HEAD method, so the task sends a GET and drops the body.
 """
 
 from __future__ import annotations
