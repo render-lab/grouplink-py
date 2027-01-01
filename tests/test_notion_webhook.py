@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from grouplink import notion_webhook
 from grouplink.notion_webhook import NotionWebhook, WebhookRequest
 from tests.helpers import sign
 
@@ -37,11 +38,25 @@ class Recorder:
         return {"runId": "run-1"}
 
 
+class Flaky(Recorder):
+    """Fails the first `failures` calls, then works."""
+
+    def __init__(self, failures: int) -> None:
+        super().__init__()
+        self.failures = failures
+
+    async def __call__(self, task: str, args: list[Any]) -> dict[str, str]:
+        result = await super().__call__(task, args)
+        if len(self.calls) <= self.failures:
+            raise RuntimeError("the Workflow service is down")
+        return result
+
+
 class Setup:
     """Signed and secret by default; pass `secret=None` for the handshake case."""
 
-    def __init__(self, **overrides: Any) -> None:
-        self.dispatch = Recorder()
+    def __init__(self, *, dispatch: Any = None, **overrides: Any) -> None:
+        self.dispatch = dispatch or Recorder()
         options: dict[str, Any] = {
             "dispatch": self.dispatch,
             "task": TASK,
@@ -154,7 +169,7 @@ class TestNotionWebhook:
         assert s.signed_post(event("page.created")).status == 202
         await s.quiet()
 
-        assert "dispatch failed: the Workflow service is down" in caplog.text
+        assert "dispatch failed: RuntimeError('the Workflow service is down')" in caplog.text
         assert s.signed_post(event("page.created")).status == 202
 
     async def test_flush_starts_the_waiting_run_without_the_quiet_period(self) -> None:
@@ -200,6 +215,102 @@ class TestNotionWebhook:
         release.set()
         await flush
         assert calls == [TASK]
+
+    async def test_retries_a_failed_dispatch(self) -> None:
+        s = Setup(dispatch=Flaky(failures=2), retry_delays=(0.01, 0.01, 0.01))
+
+        s.signed_post(event("page.created"))
+        await asyncio.sleep(0.3)
+        assert len(s.dispatch.calls) == 3
+
+    async def test_stops_after_the_last_retry(self, caplog: pytest.LogCaptureFixture) -> None:
+        s = Setup(dispatch=Flaky(failures=10), retry_delays=(0.01, 0.01))
+
+        s.signed_post(event("page.created"))
+        await asyncio.sleep(0.3)
+        assert len(s.dispatch.calls) == 3
+        assert "gave up on grouplink.rebuild after 3 attempts" in caplog.text
+
+    async def test_a_new_edit_replaces_the_retry(self) -> None:
+        s = Setup(dispatch=Flaky(failures=1), retry_delays=(0.2,))
+
+        s.signed_post(event("page.created"))
+        await s.dispatched()
+        await asyncio.sleep(0.02)
+        s.signed_post(event("page.content_updated"))
+        # Longer than the retry wait, so a retry that was not replaced would show.
+        await asyncio.sleep(0.4)
+        assert len(s.dispatch.calls) == 2
+
+    async def test_flush_does_not_wait_for_a_retry(self) -> None:
+        s = Setup(dispatch=Flaky(failures=1), retry_delays=(60,))
+
+        s.signed_post(event("page.created"))
+        await s.dispatched()
+        await asyncio.sleep(0.02)
+        await asyncio.wait_for(s.webhook.flush(), timeout=1)
+        assert len(s.dispatch.calls) == 2
+
+    async def test_flush_tries_again_when_the_dispatch_in_flight_fails(self) -> None:
+        release = asyncio.Event()
+        calls: list[str] = []
+
+        async def fails_once(task: str, args: list[Any]) -> dict[str, str]:
+            calls.append(task)
+            await release.wait()
+            if len(calls) == 1:
+                raise RuntimeError("the Workflow service is down")
+            return {"runId": "run-1"}
+
+        s = Setup(dispatch=fails_once, retry_delays=(60,))
+        s.signed_post(event("page.created"))
+        # Past the quiet period, so the dispatch has started and is blocked.
+        await asyncio.sleep(DEBOUNCE_MS / 1000 * 2)
+        assert calls == [TASK]
+
+        flush = asyncio.create_task(s.webhook.flush())
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.wait_for(flush, timeout=1)
+        assert calls == [TASK, TASK]
+
+    async def test_retries_a_dispatch_that_never_returns(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(notion_webhook, "DISPATCH_TIMEOUT_SECONDS", 0.05)
+        calls: list[str] = []
+
+        async def hangs_once(task: str, args: list[Any]) -> dict[str, str]:
+            calls.append(task)
+            if len(calls) == 1:
+                await asyncio.Event().wait()
+            return {"runId": "run-1"}
+
+        s = Setup(dispatch=hangs_once, retry_delays=(0.01,))
+        s.signed_post(event("page.created"))
+        await asyncio.sleep(0.3)
+        assert calls == [TASK, TASK]
+
+    async def test_flush_returns_when_the_dispatch_in_flight_hangs(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        monkeypatch.setattr(notion_webhook, "DISPATCH_TIMEOUT_SECONDS", 0.2)
+        calls: list[str] = []
+
+        async def hangs(task: str, args: list[Any]) -> dict[str, str]:
+            calls.append(task)
+            await asyncio.Event().wait()
+            return {"runId": "run-1"}
+
+        s = Setup(dispatch=hangs, retry_delays=(60,))
+        s.signed_post(event("page.created"))
+        # Past the quiet period, so the dispatch has started and hangs.
+        await asyncio.sleep(DEBOUNCE_MS / 1000 * 2)
+        assert calls == [TASK]
+
+        await asyncio.wait_for(s.webhook.flush(), timeout=1)
+        assert calls == [TASK, TASK]
+        assert "dispatch failed: TimeoutError()" in caplog.text
 
 
 @pytest.mark.parametrize(
