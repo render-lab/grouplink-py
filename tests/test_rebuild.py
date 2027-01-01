@@ -293,7 +293,12 @@ class TestRebuild:
         with pytest.raises(ValueError, match="no Visible checkbox"):
             await rebuild.func(h.ctx, {})
 
-        assert h.site_sets() == []
+        # Only the Notion reads ran, so the run checked no link and published nothing.
+        assert sorted(h.tasks) == [
+            "grouplink.readSelectOptions",
+            "notion.queryDatabase",
+            "notion.queryDatabase",
+        ]
 
     async def test_sorts_the_links_query_and_leaves_the_profiles_query_unsorted(
         self, env: Any
