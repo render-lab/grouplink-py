@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -47,11 +48,18 @@ async def test_escapes_the_characters_slack_reads_as_control_characters() -> Non
     assert json.loads(requests[0].content) == {"text": "&lt;!channel&gt; Q&amp;A &amp;lt;"}
 
 
-async def test_sets_a_short_timeout() -> None:
-    requests: list[httpx.Request] = []
-    await post("hello", recorder(requests))
+async def test_gives_up_on_a_server_that_never_answers(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def hang(request: httpx.Request) -> httpx.Response:
+        await asyncio.Event().wait()
+        return httpx.Response(200)
 
-    assert requests[0].extensions["timeout"]["read"] == 5
+    monkeypatch.setattr("grouplink.alerts.TIMEOUT_SECONDS", 0.05)
+    async with asyncio.timeout(1):
+        await post("hello", hang)
+
+    assert "Slack alert failed: TimeoutError" in caplog.text
 
 
 @pytest.mark.parametrize("url", [None, ""])

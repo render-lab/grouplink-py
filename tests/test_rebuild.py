@@ -30,7 +30,7 @@ from render_lab_tasks_notion.client import Deps as NotionDeps
 from render_lab_tasks_notion.query_database import query_database_impl
 
 from grouplink.check_link import check_link_impl
-from grouplink.links import LINK_SORTS
+from grouplink.links import HIDDEN_REASON, LINK_SORTS
 from grouplink.notion_schema import read_select_options_impl
 from grouplink.page import PageModel, render_page
 from grouplink.publish import publish_site_impl
@@ -663,6 +663,19 @@ class TestRebuildAlerts:
         assert [row["title"] for row in result["skipped"]] == ["Hidden"]
         assert alerts == []
 
+    @pytest.mark.parametrize(
+        ("title", "url"),
+        [("Draft", ""), ("Draft", "ftp://example.com"), ("", "https://example.com/draft")],
+    )
+    async def test_posts_nothing_for_a_hidden_row_that_is_not_complete(
+        self, env: Any, alerts: list[str], title: str, url: str
+    ) -> None:
+        h = harness(links=[raw_page(title, url, 1, visible=False)])
+        result = await rebuild.func(h.ctx, {})
+
+        assert [row["reason"] for row in result["skipped"]] == [HIDDEN_REASON]
+        assert alerts == []
+
     async def test_posts_nothing_on_a_dry_run(self, env: Any, alerts: list[str]) -> None:
         h = harness(links=PROBLEM_LINKS, statuses=PROBLEM_STATUSES)
         await rebuild.func(h.ctx, {"dryRun": True})
@@ -686,7 +699,10 @@ class TestRebuildAlerts:
             await rebuild.func(harness().ctx, {})
 
         assert len(alerts) == 1
-        assert alerts[0].startswith("grouplink.rebuild failed.\nValueError: SITE_DEFAULT_SLUG")
+        assert alerts[0].startswith(
+            "An attempt of grouplink.rebuild failed. Render tries a failed run up to 3 more times."
+            "\nValueError: SITE_DEFAULT_SLUG"
+        )
 
     async def test_posts_nothing_when_a_dry_run_raises(self, env: Any, alerts: list[str]) -> None:
         env(SITE_DEFAULT_SLUG="nobody", DRY_RUN="true")

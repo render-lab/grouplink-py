@@ -25,7 +25,7 @@ There is no schedule. The run logs the live URL and any dead links. If a run fai
 If `SLACK_WEBHOOK_URL` is set, Slack also gets these problems:
 
 - Dead links and skipped rows, on each run that finds them. Rows with `Visible` unchecked are left out.
-- The error of a run that fails.
+- The error of each run attempt that fails. Render tries a failed run up to 3 more times, so a later attempt can work.
 - A message from the web service when it cannot start a run after its last retry.
 
 Dry runs send nothing, unless the configuration does not load. To get the URL, create a Slack app and add an [incoming webhook](https://api.slack.com/messaging/webhooks) for your channel.

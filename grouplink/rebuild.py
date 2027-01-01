@@ -75,7 +75,11 @@ async def rebuild(ctx: TaskContext, input: RebuildInput | None = None) -> Rebuil
     except Exception as error:
         # With no config, the run cannot know if it is a dry run.
         if cfg is None or not cfg.dry_run:
-            await post_alert(f"grouplink.rebuild failed.\n{type(error).__name__}: {error}")
+            # Render tries a failed run again, and the task does not get the attempt number.
+            await post_alert(
+                "An attempt of grouplink.rebuild failed. Render tries a failed run up to 3 more "
+                f"times.\n{type(error).__name__}: {error}"
+            )
         raise
 
 

@@ -186,15 +186,17 @@ HIDDEN_REASON = "Visible is unchecked"
 
 
 def _skip_reason(row: LinkRow, known_ids: frozenset[str]) -> str:
-    """Why this row renders nowhere, or "" when it renders. Checks run in read order."""
+    """Why this row renders nowhere, or "" when it renders. A hidden row gets only
+    HIDDEN_REASON, whatever its other cells hold.
+    """
+    if not row.visible:
+        return HIDDEN_REASON
     if not row.url:
         return "no URL"
     if not is_renderable_url(row.url):
         return "URL is not an http, https, or mailto: link"
     if not row.title:
         return "no Title"
-    if not row.visible:
-        return HIDDEN_REASON
     if row.everyone or any(profile_id in known_ids for profile_id in row.profile_ids):
         return ""
     if not row.profile_ids:

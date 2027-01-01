@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 
@@ -34,7 +35,9 @@ async def post_alert(text: str, *, http: httpx.AsyncClient | None = None) -> Non
 
 
 async def _post(http: httpx.AsyncClient, url: str, text: str) -> None:
-    response = await http.post(url, json={"text": _escape(text)}, timeout=TIMEOUT_SECONDS)
+    # An httpx timeout limits each read and write. This one limits the whole request.
+    async with asyncio.timeout(TIMEOUT_SECONDS):
+        response = await http.post(url, json={"text": _escape(text)})
     if not response.is_success:
         log.error("Slack alert failed with status %d", response.status_code)
 
