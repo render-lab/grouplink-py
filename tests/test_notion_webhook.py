@@ -55,8 +55,8 @@ class Flaky(Recorder):
 class Setup:
     """Signed and secret by default; pass `secret=None` for the handshake case."""
 
-    def __init__(self, **overrides: Any) -> None:
-        self.dispatch = Recorder()
+    def __init__(self, *, dispatch: Any = None, **overrides: Any) -> None:
+        self.dispatch = dispatch or Recorder()
         options: dict[str, Any] = {
             "dispatch": self.dispatch,
             "task": TASK,
@@ -217,43 +217,39 @@ class TestNotionWebhook:
         assert calls == [TASK]
 
     async def test_retries_a_failed_dispatch(self) -> None:
-        dispatch = Flaky(failures=2)
-        s = Setup(dispatch=dispatch, retry_delays=(0.01, 0.01, 0.01))
+        s = Setup(dispatch=Flaky(failures=2), retry_delays=(0.01, 0.01, 0.01))
 
         s.signed_post(event("page.created"))
         await asyncio.sleep(0.3)
-        assert len(dispatch.calls) == 3
+        assert len(s.dispatch.calls) == 3
 
     async def test_stops_after_the_last_retry(self, caplog: pytest.LogCaptureFixture) -> None:
-        dispatch = Flaky(failures=10)
-        s = Setup(dispatch=dispatch, retry_delays=(0.01, 0.01))
+        s = Setup(dispatch=Flaky(failures=10), retry_delays=(0.01, 0.01))
 
         s.signed_post(event("page.created"))
         await asyncio.sleep(0.3)
-        assert len(dispatch.calls) == 3
+        assert len(s.dispatch.calls) == 3
         assert "gave up on grouplink.rebuild after 3 attempts" in caplog.text
 
     async def test_a_new_edit_replaces_the_retry(self) -> None:
-        dispatch = Flaky(failures=1)
-        s = Setup(dispatch=dispatch, retry_delays=(0.2,))
+        s = Setup(dispatch=Flaky(failures=1), retry_delays=(0.2,))
 
         s.signed_post(event("page.created"))
-        await asyncio.wait_for(dispatch.called.wait(), timeout=1)
+        await s.dispatched()
         await asyncio.sleep(0.02)
         s.signed_post(event("page.content_updated"))
         # Longer than the retry wait, so a retry that was not replaced would show.
         await asyncio.sleep(0.4)
-        assert len(dispatch.calls) == 2
+        assert len(s.dispatch.calls) == 2
 
     async def test_flush_does_not_wait_for_a_retry(self) -> None:
-        dispatch = Flaky(failures=1)
-        s = Setup(dispatch=dispatch, retry_delays=(60,))
+        s = Setup(dispatch=Flaky(failures=1), retry_delays=(60,))
 
         s.signed_post(event("page.created"))
-        await asyncio.wait_for(dispatch.called.wait(), timeout=1)
+        await s.dispatched()
         await asyncio.sleep(0.02)
         await asyncio.wait_for(s.webhook.flush(), timeout=1)
-        assert len(dispatch.calls) == 2
+        assert len(s.dispatch.calls) == 2
 
     async def test_flush_tries_again_when_the_dispatch_in_flight_fails(self) -> None:
         release = asyncio.Event()
