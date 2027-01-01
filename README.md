@@ -120,7 +120,7 @@ The preview scripts refuse to write to a Redis that is not on your machine.
 
 ## Deployment
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Ho1yShif/grouplink-py)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/render-lab/grouplink-py)
 
 Blueprints don't support Workflows yet, so you create the Workflow in the Dashboard. The web service fails its first deploy because `WORKFLOW_SLUG` is empty. Step 5 fixes it.
 
