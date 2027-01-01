@@ -94,7 +94,7 @@ def load_config(
     return RebuildConfig(
         database_id=database_id,
         profiles_database_id=profiles_database_id,
-        limit=limit if limit is not None else env_int(environ, "LINKS_LIMIT", 100),
+        limit=limit if limit is not None else env_int(environ, "LINKS_LIMIT", 1000),
         dry_run=env_flag(environ, "DRY_RUN", False) if dry_run is None else dry_run,
         default_slug=default_slug,
         site_url=environ.get("SITE_URL", ""),

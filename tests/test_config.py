@@ -40,6 +40,9 @@ class TestLoadConfig:
     def test_lowercases_and_trims_the_default_slug(self) -> None:
         assert load(SITE_DEFAULT_SLUG=" Shifra ").default_slug == "shifra"
 
+    def test_defaults_the_limit_to_1000(self) -> None:
+        assert load().limit == 1000
+
     def test_reads_the_limit_from_the_env(self) -> None:
         assert load(LINKS_LIMIT="25").limit == 25
 

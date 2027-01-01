@@ -179,7 +179,7 @@ The Workflow reads the following variables:
 | `SITE_URL`                    | —        | Public URL, shown in the run log            |
 | `SITE_DEFAULT_SLUG`           | —        | Slug of the profile served at `/`           |
 | `DRY_RUN`                     | `false`  | Set to `true` to skip the snapshot write    |
-| `LINKS_LIMIT`                 | `100`    | Notion rows to read per run                 |
+| `LINKS_LIMIT`                 | `1000`   | Most rows to use from each Notion database  |
 
 The web service reads the following variables:
 
